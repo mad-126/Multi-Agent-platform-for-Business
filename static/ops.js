@@ -1,5 +1,6 @@
 let demoWeek=0
 const icons={
+ core:'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
  home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  decisions:'M21 12a9 9 0 1 1-9-9 M8 12l4 4 9-11',
  sources:'M3 6a9 3 0 1 0 18 0 9 3 0 1 0-18 0 M3 6v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0',
@@ -7,6 +8,8 @@ const icons={
  agents:'M8 5a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M4 22v-3a8 7 0 0 1 16 0v3 M2 7v5 M22 7v5',
  reports:'M5 2h10l4 4v16H5z M9 10h6 M9 14h6 M9 18h4',
  people:'M9 2h6v6H9z M2 16h6v6H2z M16 16h6v6h-6z M12 8v4 M5 16v-4h14v4',
+ desk:'M3 4h18v13H3z M9 21h6 M12 17v4 M7 9h6 M7 12h9',
+ gateway:'M3 5h18v5H3z M3 14h18v5H3z M6 7h2 M6 16h2',
  settings:'M3 7h8m4 0h6M3 17h3m4 0h11 M11 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
  exit:'M11 4H4v16h7 M9 12h12m-5-5 5 5-5 5'
 }

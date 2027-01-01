@@ -11,6 +11,10 @@ from http.cookies import SimpleCookie
 from urllib.parse import urlparse
 
 import server as core
+import gateway
+import personal
+import coordination
+from contextlib import nullcontext
 import operations as ops
 
 DB = core.DB.parent / 'yrval.sqlite'
@@ -60,7 +64,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, email TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """)
-    db.executescript(ops.SCHEMA)
+    db.executescript(ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA)
     return db
 
 
@@ -90,7 +94,9 @@ def provider(data):
 def agent(data, org):
     dept = data.get('dept')
     require(dept in org['departments'])
-    return dict(name=field(data, 'name', 60), dept=dept, instruction=field(data, 'instruction', 2000))
+    route = data.get('route', 'Default')
+    require(route == 'Default' or route in gateway.catalog(org))
+    return dict(name=field(data, 'name', 60), dept=dept, route=route, instruction=field(data, 'instruction', 2000))
 
 
 def dispatch(db, path, data, cookie):
@@ -109,7 +115,10 @@ def dispatch(db, path, data, cookie):
             return result
         email = user['email']
         perms = org['roles'][user['role']]
-        result.update(org, me={k: user[k] for k in ('email','name','role','dept')},
+        result.update(personal=personal.agents(db,email) if 'run' in perms else [],
+                      budgets=personal.budgets(db,user),
+                      providers={name: pair[0] for name,pair in gateway.connections(DEFAULT_URL).items()})
+        result.update(org, **gateway.stats(db,user), localEndpoint=gateway.LOCAL, me={k: user[k] for k in ('email','name','role','dept')},
                       perms=perms, keyed=bool(core.KEY), history=[json.loads(r[0]) for r in
                       db.execute('SELECT body FROM reports WHERE email=? ORDER BY id DESC LIMIT 20',(email,))])
         allowed = ops.scope(org,user)
@@ -172,6 +181,10 @@ def dispatch(db, path, data, cookie):
     perms = org['roles'][user['role']]
     owner = user['role']=='Owner'
     allowed = ops.scope(org,user)
+    if path == '/budget':
+        require(owner,'denied')
+        personal.set_budget(db,address(data),data['cap'])
+        return {}
     if path == '/invite':
         require(data['dept'] in allowed,'denied')
         require('invite' in perms,'denied')
@@ -180,7 +193,7 @@ def dispatch(db, path, data, cookie):
         require('invite' in perms,'denied')
         db.executemany('DELETE FROM tickets WHERE email=? AND dept=?',[(address(data),d) for d in allowed])
         return {}
-    if path in ('/agent','/role','/provider'):
+    if path in ('/agent','/role','/provider','/route'):
         db.execute('BEGIN IMMEDIATE')
         org = json.loads(db.execute('SELECT body FROM org').fetchone()[0])
         if path == '/agent':
@@ -197,6 +210,12 @@ def dispatch(db, path, data, cookie):
             else:
                 require(len(agents)<32)
                 agents.append(a)
+        elif path == '/route':
+            require(owner,'denied')
+            if data.get('remove') is True:
+                require(not db.execute('SELECT 1 FROM personal_agents WHERE route=?',
+                                       (field(data,'name'),)).fetchone(),'inuse')
+            gateway.change(org,data)
         elif path == '/role':
             require(owner,'denied')
             name = field(data,'name',40)
@@ -208,10 +227,35 @@ def dispatch(db, path, data, cookie):
             org['model'] = provider(data)
         db.execute('UPDATE org SET body=?',(json.dumps(org),))
         return {}
+    if path == '/usage':
+        return gateway.stats(db,user,data['days'])
+    meter = gateway.Meter(org,user,DEFAULT_URL)
+
+    if path in coordination.PATHS:
+        return coordination.handle(db,path,data,org,user,meter,field)
+    if path in ('/personal','/thread','/clear','/chat'):
+        require('run' in perms,'denied')
+        return personal.handle(db,path,data,meter,field)
+
+    def single(kind, role, payload, lang, route='Default'):
+        personal.authorize(db,user['email'],[meter.routes[route]])
+        try:
+            text = meter.call(kind,'',route,role,payload,lang)
+        except Exception:
+            text = None
+        meter.flush(db)
+        return text
+
+    if path == '/probe':
+        require(owner and data.get('approved') is True,'denied')
+        name = field(data,'name')
+        require(name in meter.routes and data.get('route') == meter.routes[name], 'changed')
+        return dict(ok=bool(single('probe','Reply OK.', 'ping','en',name)))
     if path == '/draft':
         require('manage' in perms and data.get('approved') is True and org['model'],'denied')
-        return dict(text=core.ask('Draft concise system instructions for a business assistant. '
-                                 'Return instructions only.',field(data,'description',1000),org['model'],data.get('lang'))[:2000])
+        text = single('draft','Draft concise system instructions for a business assistant. '
+                                 'Return instructions only.',field(data,'description',1000),data.get('lang'))
+        return dict(text=text[:2000]) if text else dict(error='failed')
     require('run' in perms,'denied')
     if path in ('/ledger','/decision','/preview','/import','/complete'):
         return ops.handle(db,path,data,org,user)
@@ -224,20 +268,36 @@ def dispatch(db, path, data, cookie):
             (row['series'],row['period']))]
         for point in points:
             point.pop('series')
-        text = core.ask('Analyze only the supplied KPI records. Separate observations, hypotheses and missing evidence. '
+        text = single('explain','Analyze only the supplied KPI records. Separate observations, hypotheses and missing evidence. '
                         'Cite source file and row. Do not infer causation. Suggest one check. Maximum 120 words.',
-                        dict(question=field(data,'question',500), observations=points),org['model'],data.get('lang'))
-        return dict(text=text)
+                        dict(question=field(data,'question',500), observations=points),data.get('lang'))
+        return dict(text=text) if text else dict(error='failed')
     if path == '/inspect':
         return dict(names=list(core.analyze(data['csv'])))
     if path == '/run':
         staff = {a['name']:a for a in org['agents'] if a['dept'] in allowed}
         if data['mode']=='ai':
-            require(org['model'] and all(n in staff for n in data['team']))
+            coordinator = data.get('route','Default')
+            require(coordinator in meter.routes and all(n in staff for n in data['team']))
+            require(all(staff[n].get('route','Default') in meter.routes for n in data['team']))
+            if 'plan' in data:
+                names = [staff[n].get('route','Default') for n in data['team']] + [coordinator]
+                require(data['plan'] == [meter.routes[n] for n in names], 'changed')
+            else:
+                require(all(staff[n].get('route','Default') == 'Default' for n in data['team'])
+                        and coordinator == 'Default', 'changed')
+            selected = [meter.routes[staff[n].get('route','Default')] for n in data['team']]
+            personal.authorize(db,user['email'],selected+[meter.routes[coordinator]])
         if data['mode']=='ai' and data['csv']:
             depts = core.analyze(data['csv'])
             require(all(staff[n]['dept'] in depts for n in data['team']), 'mismatch')
-        result = core.run(data,org['model'],staff)
+        def invoke(name,role,payload,model,lang):
+            route = staff[name].get('route','Default') if name else coordinator
+            return meter.call('agent' if name else 'summary',name or '',route,role,payload,lang)
+
+        model = meter.routes[coordinator]['model'] if data['mode']=='ai' else org['model']
+        result = core.run(data,model,staff,invoke)
+        meter.flush(db)
         db.execute('INSERT INTO reports(email,body) VALUES(?,?)',(user['email'],json.dumps(result)))
         return result
     raise ValueError('invalid')
@@ -264,7 +324,7 @@ class Handler(core.BaseHTTPRequestHandler):
             return self.send({},code=403)
         data = {}
         if self.command=='GET':
-            files = {'/mark.svg':('mark.svg','image/svg+xml'),'/ops.js':('ops.js','text/javascript'),
+            files = {'/core.js':('core.js','text/javascript'),'/mark.svg':('mark.svg','image/svg+xml'),'/ops.js':('ops.js','text/javascript'),
                      '/operations.css':('operations.css','text/css'),'/week1.csv':('week1.csv','text/csv'),
                      '/week2.csv':('week2.csv','text/csv'),'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),
                      '/style.css':('style.css','text/css'),'/example.csv':('example.csv','text/csv'),
@@ -287,8 +347,12 @@ class Handler(core.BaseHTTPRequestHandler):
             cookie=cookies['yrval'].value if 'yrval' in cookies else ''
             key=data.get('key','')
             require(isinstance(key,str) and len(key)<1000 and key.isascii() and key.isprintable())
-            with closing(connect()) as db, db:
-                result=dispatch(db,self.path,data,cookie)
+            with closing(connect()) as db:
+                exclusive = self.path in coordination.AI or self.path in ('/probe','/draft','/explain','/chat','/clear','/personal') or (
+                    self.path == '/run' and data.get('mode') == 'ai')
+                actor = auth(db,cookie) if exclusive else None
+                with personal.account_lock(actor['email']) if actor else nullcontext(), db:
+                    result=dispatch(db,self.path,data,cookie)
             if self.path in ('/setup','/provider') and key:
                 core.KEY=key
             self.send(result)
@@ -303,6 +367,6 @@ class Handler(core.BaseHTTPRequestHandler):
 
 if __name__=='__main__':
     core.ENDPOINT=DEFAULT_URL
+    gateway.connections(DEFAULT_URL)
     print(f'YRVAL OS http://127.0.0.1:{core.PORT}',flush=True)
     core.ThreadingHTTPServer((os.getenv('BIND','127.0.0.1'),core.PORT),Handler).serve_forever()
-

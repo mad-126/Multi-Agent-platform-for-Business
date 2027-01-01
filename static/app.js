@@ -20,6 +20,15 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
+ badplan:tr('The model returned an invalid plan. Enter tasks manually or try again.','Неверный формат плана. Введите поручения вручную или повторите запрос.'),
+ budget:tr('Monthly spending threshold reached. Contact the owner.','Месячный лимит исчерпан. Обратитесь к владельцу.'),
+ running:tr('Wait for your current task to finish.','Дождитесь завершения текущей задачи.'),
+ unpriced:tr('Select a model with both rates set.','Выберите модель с обоими тарифами.'),
+
+ inuse:tr('Reassign agents before removing this model.','Сначала переназначьте агентов на другую модель.'),
+ changed:tr('Data changed. Refresh and confirm again.','Данные изменились. Обновите страницу и подтвердите ещё раз.'),
+ missing:tr('Assign a model to each selected agent under Agents.','Назначьте модель каждому участнику в разделе «Агенты».'),
+
  conflict:tr('Conflicting rows for the same metric and period. Nothing was imported.','Конфликт значений за один период. Импорт отменён.'),
  mismatch:tr('Selected agents must match CSV departments.','Выберите агентов из отделов загруженного CSV.'),
  target:tr('A value and target are required.','Нужно значение и цель.'),
@@ -49,11 +58,13 @@ function on(id,fn){
 async function request(path,data){
  const r=await fetch('/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
  const value=await r.json()
- if(!r.ok)throw Error(value.error||'failed')
+ if(!r.ok||value.error)throw Error(value.error||'failed')
  return value
 }
 async function refresh(){
+ const previous=S?.me?.email
  S=await request('state')
+ if(S.me?.role==='Employee'&&S.me.email!==previous)page='desk'
  render()
 }
 function render(){
@@ -102,7 +113,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.3</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.6</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -143,7 +154,8 @@ function wizard(){
 }
 
 function dashboard(){
- const pages={home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ pages.gateway='AI Gateway'
  if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
  main.innerHTML='<nav>'+Object.entries(pages).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
@@ -155,6 +167,9 @@ function dashboard(){
  on('close',()=>{link='';render()})
  const view=$('section')
  decorate()
+ if(page==='core')return corePage(view).catch(failure)
+ if(page==='desk')return personalPage(view)
+ if(page==='gateway')return gatewayPage(view)
  if(['home','sources','decisions'].includes(page)&&perms('run')){
    board(view).catch(failure)
    return
@@ -176,7 +191,7 @@ function dashboard(){
   on('provider',async()=>{await request('provider',{model:val('model'),key:val('key')});await refresh()})
  }
  if(page==='agents'){
-  view.innerHTML=panel(heading(tr('Coordinator','Координатор'))+S.agents.map((a,i)=>'<p>↳ '+esc(a.dept)+'　 /　'+esc(a.name)+' '+(perms('manage')?btn('edit'+i,tr('Edit','Изменить')):'')+'</p>').join(''))+(perms('manage')?btn('create',tr('+ New agent','+ Создать агента'),true):'')+'<div id="editor"></div>'
+  view.innerHTML=panel(heading(tr('Coordinator','Координатор'))+S.agents.map((a,i)=>'<p>↳ '+esc(a.dept)+'　 /　'+esc(a.name)+' · '+esc(a.route||'Default')+' '+(perms('manage')?btn('edit'+i,tr('Edit','Изменить')):'')+'</p>').join(''))+(perms('manage')?btn('create',tr('+ New agent','+ Создать агента'),true):'')+'<div id="editor"></div>'
   on('create',()=>editor({}))
   S.agents.forEach((a,i)=>on('edit'+i,()=>editor(a)))
  }
@@ -195,28 +210,30 @@ function editor(a){
  const box=$('#editor')
  box.innerHTML=panel(input('name',tr('Agent name','Имя агента'),a.name)+select('dept',tr('Department','Отдел'),S.departments,a.dept)+
   row(templates().map((_,i)=>btn('t'+i,tr(['Analyst','Support','Reviewer'],['Аналитик','Поддержка','Рецензент'])[i])).join(''))+
+  select('agentRoute',tr('Model','Модель'),['Default',...(S.routes||[]).map(r=>r.name)],a.route)+
   area('instruction',tr('Instructions','Инструкции'),a.instruction||templates()[0])+
   (S.model?input('desc',tr('Describe an agent','Опишите агента'))+btn('draft',tr('Draft with AI','Черновик с ИИ')):'')+row(save()))
  box.scrollIntoView()
  templates().forEach((v,i)=>on('t'+i,()=>$('#instruction').value=v))
  on('draft',async()=>{if(confirm(tr('Send this description to ','Передать описание в ')+S.endpoint+'?'))$('#instruction').value=(await request('draft',{approved:true,description:val('desc'),lang:answerLang()})).text})
- on('save',async()=>{await request('agent',{old:a.name,name:val('name'),dept:val('dept'),instruction:val('instruction')});await refresh()})
+ on('save',async()=>{await request('agent',{old:a.name,name:val('name'),dept:val('dept'),instruction:val('instruction'),route:val('agentRoute')});await refresh()})
 }
 function output(r){
  return panel('<div class="eyebrow">'+esc(r.mode==='ai'?'AI':'CSV')+'</div>'+heading(r.prompt)+'<pre>'+esc(r.summary)+'</pre>'+r.reports.map(x=>'<details><summary>'+esc(x.name)+'</summary><pre>'+esc(x.result)+'</pre></details>').join(''))
 }
 let ai=false
 function composer(){
- ai=!!(S.model&&(ai||!sample))
+ const routes=catalog()
+ ai=!!(routes.length&&(ai||!sample))
  const file=tr('sample.csv','example.csv')
- $('#composer').innerHTML=heading(tr('Ask your team','Задача для команды'))+row(btn('local','CSV',!ai)+btn('ai',S.model||tr('AI · setup required','ИИ · нужна настройка'),ai))+
- (ai?area('prompt',tr('Task','Задача')):'<p>'+tr('Compare periods and highlight risks. Deterministic calculation without AI.','Сравнение периодов и поиск рисков по формулам без ИИ.')+'</p>')+
+ $('#composer').innerHTML=heading(tr('Ask your team','Задача для команды'))+row(btn('local','CSV',!ai)+btn('ai',(routes.length?'AI':'')||tr('AI · setup required','ИИ · нужна настройка'),ai))+
+ (ai?select('coordinator',tr('Summary model','Модель для сводки'),routes.map(r=>r.name))+area('prompt',tr('Task','Задача')):'<p>'+tr('Compare periods and highlight risks. Deterministic calculation without AI.','Сравнение периодов и поиск рисков по формулам без ИИ.')+'</p>')+
  '<details open><summary>'+tr('Participants & data','Участники и данные')+'</summary><div id="participants"></div>'+
  input('file',tr('Upload CSV','Загрузить CSV'),'','file',false)+'<p id="fileName">'+esc(filename)+'</p><a download href="/'+file+'">'+tr('Download sample','Скачать образец')+'</a>'+
  (ai?check('include',tr('Include matching departmental metrics','Передать показатели соответствующих отделов'),false):'')+'</details>'+
  btn('go',tr('Run task →','Выполнить →'),true)+' <span id="progress"></span>'
  on('local',()=>{ai=false;sample=sample||' ';composer()})
- on('ai',()=>{if(!S.model){if(!perms('settings'))throw Error('denied');page='settings';render()}else{ai=true;composer()}})
+ on('ai',()=>{if(!routes.length){if(!perms('settings'))throw Error('denied');page='settings';render()}else{ai=true;composer()}})
  let names=[]
  async function update(text,name){
   let groups
@@ -224,7 +241,7 @@ function composer(){
   sample=text;filename=name
   $('#fileName').textContent=name
   names=ai?S.agents.map(a=>a.name):groups
-  $('#participants').innerHTML=names.map((n,i)=>check('team'+i,n+(ai?' · '+S.agents[i].dept+(groups.includes(S.agents[i].dept)?' ✓':''):''))).join('')
+  $('#participants').innerHTML=names.map((n,i)=>check('team'+i,n+(ai?' · '+S.agents[i].dept+' · '+(S.agents[i].route||'Default')+(groups.includes(S.agents[i].dept)?' ✓':''):''))).join('')
  }
  $('#file').onchange=async e=>{
   const f=e.target.files[0]
@@ -240,13 +257,150 @@ function composer(){
   const prompt=ai?val('prompt'):tr('Department performance','Показатели отделов')
   if(!team.length||!prompt.trim())throw Error()
   const csv=!ai||$('#include').checked?sample:''
-  if(ai&&!confirm(tr('Send task','Отправить задачу')+(csv?' + '+filename:'')+' → '+S.endpoint+' · '+(team.length+1)+tr(' API calls. Charges may apply.',' запросов API. Возможны расходы.')))return
+  const route=val('coordinator')
+  const plan=ai?[...team.map(n=>S.agents.find(a=>a.name===n).route||'Default'),route].map(n=>routes.find(r=>r.name===n)):[]
+  if(plan.some(r=>!r))throw Error('missing')
+  const destinations=plan.map((r,i)=>(team[i]||tr('Summary','Сводка'))+' → '+destination(r)).join('\n')
+  if(ai&&!confirm(tr('Send task','Отправить задачу')+(csv?' + '+filename:'')+'\n'+destinations+'\n'+(team.length+1)+tr(' API calls. Charges may apply.',' запросов API. Возможны расходы.')))return
   $('#progress').textContent=tr('Working…','Выполняется…')
   try{
-   report=await request('run',{team,prompt,csv,lang:answerLang(),mode:ai?'ai':'local',approved:ai})
+   report=await request('run',{team,prompt,csv,lang:answerLang(),mode:ai?'ai':'local',approved:ai,route,plan})
    await refresh()
    $('#answer').scrollIntoView({behavior:'smooth'})
   }finally{if($('#progress'))$('#progress').textContent=''}
  })
 }
 window.addEventListener('DOMContentLoaded',()=>refresh().catch(failure))
+
+function catalog(){
+ const base=S.model?[{name:'Default',provider:'Company',model:S.model}]:[]
+ return base.concat(S.routes||[])
+}
+function destination(r){
+ return r.model+' · '+(S.providers[r.provider]||tr('Unavailable','Недоступно'))
+}
+function gatewayPage(view,report=S){
+ const t=report.totals
+ const stats=u=>[u.calls,u.errors,u.measured?u.tokens+' ('+u.measured+')':'—',u.priced?u.usd.toFixed(6)+' ('+u.priced+')':'—']
+ const periods=[[7,tr('7 days','7 дней')],[30,tr('30 days','30 дней')],[0,tr('All time','Всё время')]]
+ const owner=S.me.role==='Owner',routes=catalog()
+ const actions=(r,i)=>btn('probe'+i,tr('Test','Проверить'))+
+  (r.name==='Default'?'':btn('remove'+i,tr('Remove','Удалить')))
+ const labels=tr(['Name','Provider','Model ID','USD / 1M in · out'],['Название','Сервис','ID модели','USD / млн вход · выход'])
+ if(owner)labels.push('')
+ const rows=routes.map((r,i)=>[esc(r.name),esc(r.provider),esc(r.model),
+  (r.inputRate??'—')+' · '+(r.outputRate??'—'),...(owner?[actions(r,i)]:[])])
+ view.innerHTML=panel(heading(tr('Company models','Модели компании'))+
+  '<p>'+Object.entries(S.providers).map(([k,v])=>esc(k)+' · '+esc(v)).join('<br>')+'</p>'+
+  (rows.length?table(labels,rows):'<p>'+tr('No models yet.','Пока нет моделей.')+'</p>')+
+  '<p>'+tr('Default uses Settings. Assign models under Agents. The summary model receives all participating agents’ answers.',
+  'Default задаётся в настройках. Назначьте модели в разделе «Агенты». Модель сводки получает ответы всех участников.')+'</p>')+
+  (owner?panel(heading(tr('Add model','Добавить модель'))+
+  row(input('alias',tr('Name','Название'))+select('source',tr('Provider','Сервис'),Object.keys(S.providers))+input('modelId','Model ID'))+
+  row(input('rateIn',tr('Input USD / 1M','Вход USD / млн'),'','number',false)+input('rateOut',tr('Output USD / 1M','Выход USD / млн'),'','number',false))+
+  btn('addModel',tr('Add model','Добавить модель'),true)):'')+
+  budgetPanel(owner)+panel(heading(owner?tr('Company usage','Использование в компании'):tr('My usage','Моё использование'))+
+  row(periods.map(([d,label])=>btn('period'+d,label,d===report.days)).join(''))+
+  '<p>'+tr('Totals include all calls. Showing up to 200 groups. Parentheses show calls with data. Costs are estimates.',
+  'Итог включает все вызовы. Показано до 200 групп. В скобках число вызовов с данными. Стоимость ориентировочная.')+'</p>'+
+  table(tr(['Account','Task','Model','Calls','Errors','Tokens','≈ USD'],['Аккаунт','Задача','Модель','Вызовы','Ошибки','Токены','≈ USD']),
+  [[tr('Total','Итого'),'','',...stats(t)],...report.usage.map(u=>[esc(u.actor),esc(u.agent||u.kind),esc(u.provider+' · '+u.model),...stats(u)])]))
+ for(const [days] of periods)on('period'+days,async()=>{
+  const result=await request('usage',{days})
+  if(view.isConnected)gatewayPage(view,result)
+ })
+ if(!owner)return
+ S.budgets.forEach((b,i)=>on('setCap'+i,async()=>{
+  const field=$('#cap'+i)
+  if(field.validity.badInput)throw Error()
+  await request('budget',{email:b.email,cap:field.value})
+  await refresh()
+ }))
+ on('addModel',async()=>{
+  await request('route',{name:val('alias'),model:val('modelId'),provider:val('source'),inputRate:val('rateIn'),outputRate:val('rateOut')})
+  await refresh()
+ })
+ routes.forEach((r,i)=>{
+  on('remove'+i,async()=>{
+   if(!confirm(tr('Remove model ','Удалить модель ')+r.name+'?'))return
+   await request('route',{name:r.name,remove:true})
+   await refresh()
+  })
+  on('probe'+i,async()=>{
+   if(!confirm(tr('Send a test ping? Charges may apply. ','Отправить тестовый запрос? Возможна оплата. ')+destination(r)))return
+   const result=await request('probe',{name:r.name,route:r,approved:true})
+   await refresh()
+   if(!result.ok)throw Error('failed')
+   alert(tr('Model responded.','Модель ответила.'))
+  })
+ })
+}
+
+let activeAgent
+function budgetPanel(owner){
+ const rows=S.budgets.map((b,i)=>[esc(b.email),b.spent.toFixed(6),b.unknown,
+  owner?input('cap'+i,'USD',b.cap??'','number',false)+btn('setCap'+i,tr('Save','Сохранить')):b.cap??'—'])
+ return panel(heading(tr('Monthly spending · UTC','Расходы за месяц · UTC'))+
+  '<p>'+tr('Blank means unlimited. Zero pauses AI. A task may exceed the threshold. New tasks then stop. Limited accounts require both model rates.',
+  'Пустое поле снимает лимит. Ноль отключает ИИ. Задача может превысить порог, после чего новые запросы остановятся. Для ограниченных аккаунтов нужны оба тарифа модели.')+'</p>'+
+  table(tr(['Account','≈ USD','Unpriced calls','Limit'],['Аккаунт','≈ USD','Без оценки','Лимит']),rows))
+}
+function personalPage(view){
+ const routes=catalog().filter(r=>Object.hasOwn(S.providers,r.provider))
+ const mine=S.personal, current=mine.find(a=>a.id===activeAgent)||mine[0]
+ const b=S.budgets.find(x=>x.email===S.me.email)
+ const status=b.cap===null?tr('No limit','Без лимита'):'$'+b.cap
+ view.innerHTML='<div class="deskBanner"><div><small>'+esc(S.me.dept)+'</small><h2>'+esc(S.me.name)+'</h2></div><div><small>'+
+  tr('This month · estimated','За месяц · оценка')+'</small><h2>$'+b.spent.toFixed(4)+' / '+status+'</h2>'+(b.unknown?'<small>'+tr('Unpriced calls · ','Вызовы без оценки · ')+b.unknown+'</small>':'')+'</div></div>'+
+  '<div class="deskLayout"><div class="panel agentList">'+heading(tr('My agents','Мои агенты'))+
+  mine.map(a=>btn('mine'+a.id,a.name,a===current)).join('')+
+  btn('newPersonal',tr('+ Create agent','+ Создать агента'))+
+  '<p>'+tr('Only you can open these chats in the app. Usage is visible to the owner.',
+  'В приложении чаты доступны только вам. Владелец видит статистику использования.')+'</p></div><div id="conversation" class="panel"></div></div>'
+ const box=$('#conversation')
+ function edit(a){
+  if(!routes.length){
+   box.innerHTML=heading(tr('A model is required','Нужна модель'))+'<p>'+tr('Ask the owner to connect a model in AI Gateway.','Попросите владельца подключить модель в AI Gateway.')+'</p>'
+   return
+  }
+  box.innerHTML=heading(a.id?tr('Edit agent','Изменить агента'):tr('Create a personal agent','Создайте личного агента'))+
+   input('personalName',tr('Name','Имя'),a.name)+select('personalModel',tr('Model','Модель'),routes.map(r=>r.name),a.route)+
+   area('personalRole',tr('Instructions','Инструкции'),a.instruction||tr('Help me plan my work. Ask for missing details and list the next steps.','Помогай мне планировать работу. Уточняй недостающие детали и перечисляй следующие шаги.'))+
+   btn('savePersonal',tr('Save agent','Сохранить агента'),true)
+  on('savePersonal',async()=>{
+   activeAgent=(await request('personal',{id:a.id,name:val('personalName'),route:val('personalModel'),instruction:val('personalRole')})).id
+   await refresh()
+  })
+ }
+ mine.forEach(a=>on('mine'+a.id,()=>{activeAgent=a.id;personalPage(view)}))
+ on('newPersonal',()=>edit({}))
+ if(!current)return edit({})
+ const id=current.id,r=routes.find(x=>x.name===current.route)
+ box.innerHTML=row(heading(current.name)+btn('changePersonal',tr('Edit','Изменить')))+
+  '<small>'+esc(r?destination(r):tr('Model unavailable. Edit this agent.','Модель недоступна. Измените агента.'))+'</small><div id="thread"></div>'
+ on('changePersonal',()=>edit(current))
+ const thread=$('#thread')
+ request('thread',{id}).then(({turns})=>{
+  if(!thread.isConnected)return
+  thread.innerHTML='<div class="turns">'+turns.map(t=>'<p class="question">'+esc(t.prompt)+'</p><p>'+esc(t.answer)+'</p>').join('')+'</div>'+
+   (r?area('message',tr('What do you need help with?','Чем помочь?'))+
+    (turns.length?check('context',tr('Include up to 3 previous exchanges','Добавить до трёх последних пар сообщений'),false):'')+
+    btn('sendPersonal',tr('Send →','Отправить →'),true):'')+
+   (turns.length?btn('clearChat',tr('Clear history','Очистить историю')):'')
+  const list=thread.querySelector('.turns')
+  list.scrollTop=list.scrollHeight
+  on('sendPersonal',async()=>{
+   const prompt=val('message').trim(),context=!!$('#context')?.checked
+   if(!prompt||prompt.length>3000)throw Error()
+   if(!confirm(tr('Send instructions and message','Отправить инструкции и сообщение')+
+    (context?tr(' + recent history',' + недавнюю историю'):'')+' → '+destination(r)+tr('? Charges may apply.','? Возможна оплата.')))return
+   await request('chat',{id,prompt,context,turns:turns.slice(-3).map(t=>t.id),approved:true,route:r,lang:answerLang()})
+   await refresh()
+  })
+  on('clearChat',async()=>{
+   if(!confirm(tr('Delete all messages for this agent?','Удалить все сообщения этого агента?')))return
+   await request('clear',{id})
+   await refresh()
+  })
+ }).catch(failure)
+}

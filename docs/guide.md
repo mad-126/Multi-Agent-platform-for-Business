@@ -1,4 +1,4 @@
-# YRVAL OS 0.3 · User guide
+# YRVAL OS 0.6 · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
 
@@ -6,9 +6,30 @@
 
 Run `python workspace.py` from the repository root or use `docker compose up --build`. Use one method at a time. Open http://127.0.0.1:8765/ and stop the process with Ctrl+C. Compose uses its own persistent volume. The host data directory and the Docker volume are separate.
 
-Before upgrading, stop v0.2 and back up the entire data directory or volume. Keep the same storage and project directory. New tables are created automatically. Accounts and old reports remain available. Historical reports are not converted into dated KPI observations.
+Before upgrading, stop v0.2–v0.5 and back up the entire data directory or volume. Keep the same storage and project directory. New tables are created automatically. Accounts and old reports remain available. Historical reports are not converted into dated KPI observations.
 
 Choose English or Russian. Use the demo for a read-only tour, or complete setup to create an owner with a password of 12–256 characters. For the sample below, include departments named exactly **Sales** and **Support**. Leave the model and invitation blank if not needed.
+
+## YRVAL Core assignments
+
+1. As owner open **YRVAL Core**. Enter a shared goal, a deadline and up to 12 participants with run permission. All participants see the goal. Keep restricted details in individual tasks.
+2. Write the tasks or request a plan. The model receives the goal, the date and department labels. Review the proposal before assigning. If the response is malformed, enter the plan manually.
+3. Employees open **My tasks** and start work. An optional personal agent receives its instructions, goal, deadline, task and feedback. Chat history stays out of the request. Drafts remain private until submission. Refreshing discards unsaved drafts and generated briefs.
+4. The owner selects **Refresh** to review results, accepts or returns each with feedback. Tasks become overdue the day after the deadline in UTC until accepted. Refresh to see updates from other accounts.
+5. On request the briefing model receives the goal, deadline, task IDs, departments, task descriptions, statuses, results and feedback. It cannot execute tasks. Check claims against task IDs and measure business outcomes separately. AI Gateway accounts for each request against its initiator.
+
+## Personal agents and spending
+
+1. The owner adds models in AI Gateway. For up to 16 extra compatible providers, set YRVAL_PROVIDERS in the server environment before startup. Example with fictional hosts and placeholder keys
+
+```json
+{"North":{"url":"https://north.example.org/v1/chat/completions","key":"replace-me"},"West":{"url":"https://west.example.org/v1/chat/completions","key":"replace-me"}}
+```
+
+Use trusted HTTPS Chat Completions endpoints without query parameters or embedded secrets. Service names and URLs are visible to users. Keys stay on the server. All available models can be selected for personal agents. Ollama runs on the server loopback port 11434. In Docker that is the container itself.
+
+2. Open **My workspace**. Create up to 12 agents per account. The chat shows the last 20 exchanges. Older messages remain in SQLite until you clear history. Sharing up to three prior exchanges is opt-in. Check the recipient after switching models. Owners cannot read other accounts’ chats through the app. Database files are unencrypted.
+3. Set a monthly USD threshold in AI Gateway. Blank removes it, zero pauses AI. Accounting resets on the first day of each UTC month. Limited accounts require a named model with both rates per million tokens. Set both to zero for a free model. Unpriced Default calls including drafts and KPI explanations are blocked for limited accounts. An active task can exceed the threshold. Calls without usage data are listed separately and excluded from spend. Enforce hard caps with the provider. Run one server process per database.
 
 ## Reproduce the two-week example
 
@@ -36,7 +57,7 @@ The four identity fields and the exact review date must match. A later change of
 
 Owners, administrators and executives can review all departments. Department heads can import and record decisions in their own department. Employees read their department's KPI ledger. Guests have no ledger access. A task owner is a text label, not a notification or an access grant. Branches are labels within departments. Personal assistant history remains private to the account. The activity log covers imports, decisions and completions.
 
-Owners manage one shared Chat Completions provider. Set AI_ENDPOINT before startup to change the default https://api.openai.com/v1/chat/completions. Use a trusted endpoint. AI_MODEL can supply the initial model. The saved ID takes precedence. Entering a key in Settings keeps it in server memory until restart. Use AI_KEY in the process environment for persistence. Never commit credentials.
+Owners manage the default Chat Completions provider. Set AI_ENDPOINT before startup to change the default https://api.openai.com/v1/chat/completions. Use a trusted endpoint. AI_MODEL can supply the initial model. The saved ID takes precedence. Entering a key in Settings keeps it in server memory until restart. Use AI_KEY in the process environment for persistence. Never commit credentials.
 
 A KPI question sends up to two source records and the question after confirmation. The separate assistant uses the [legacy CSV](../static/sample.csv) with previous/current columns. Names must match when including CSV in AI mode. N selected agents can result in N+1 paid calls. A failed agent is marked in the report. Check claims against source data. Neither mode performs external business actions.
 

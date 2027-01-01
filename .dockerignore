@@ -4,3 +4,6 @@
 !server.py
 !workspace.py
 !operations.py
+!gateway.py
+!personal.py
+!coordination.py

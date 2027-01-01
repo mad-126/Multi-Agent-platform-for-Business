@@ -1,13 +1,31 @@
 <p align="center"><img src="static/mark.svg" width="82" alt="YRVAL monogram"></p>
 
 <h1 align="center">YRVAL OS</h1>
-<p align="center"><strong>Did last week's decision move the number?</strong><br>
-A self-hosted workspace for weekly KPI reviews, decisions and AI-assisted analysis.</p>
+<p align="center"><strong>One AI workspace for the company</strong><br>
+Connect models, assign agents and check business decisions against real metrics.</p>
 
-<p align="center">v0.3 · Local preview · MIT · English / Русский</p>
-<p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
+<p align="center">v0.6 · Local preview · MIT · English / Русский</p>
+<p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.md">Product vision</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
 
-![YRVAL OS dashboard showing four KPI trends and a decision register with separate execution and outcome columns](docs/operations.png)
+## YRVAL Core
+
+Set a goal, choose participants and set a deadline. Core can draft one task per person. Review the plan before assigning it. Employees can ask a personal agent for help and choose exactly what to submit. Accept a result or send it back with feedback.
+
+![YRVAL Core showing two assignments and an executive brief with simulated data](docs/core.png)
+
+Try it with sample data. Open **YRVAL Core**, select yourself and write a task manually. Submit and accept the result without a model. To try both roles, invite a colleague under **Organization** and open the link in a separate browser profile on the same machine.
+
+## My workspace
+
+Create a planning agent, choose a model and give it instructions. Optionally include the last three exchanges with your next question. The owner can set monthly spending thresholds per account and see usage without reading conversations.
+
+![Personal workspace with a simulated conversation](docs/workspace.png)
+
+## AI Gateway
+
+1. As owner, open **AI Gateway**. Add a model ID via **Company** (the shared Chat Completions endpoint and key in Settings) or **Ollama** (keyless, on the server’s loopback port 11434). In Docker, loopback means the container. Test sends a short ping and can incur charges.
+2. Choose a model under **Agents → Edit**. For local-only work, assign Ollama to every participant and to the summary. A cloud summary receives the task and agent responses, which may include local data. Check all destinations before confirming.
+3. Review usage in **AI Gateway**. Owners see company totals grouped by account, model and task. Others see their own. Optional USD rates per million input and output tokens apply only to new calls. Missing prices or counts appear as dashes. The usage ledger omits prompts. Personal report history still stores task content.
 
 ## One decision, two Mondays
 
