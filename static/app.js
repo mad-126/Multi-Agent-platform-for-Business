@@ -20,8 +20,10 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
- badfile:tr('Use a readable PDF, DOCX, XLSX or UTF-8 TXT file.','Нужен читаемый PDF, DOCX, XLSX или TXT в UTF-8.'),
- emptydoc:tr('No text found. Scanned pages require OCR first.','Текст не найден. Для сканов сначала нужно распознать текст.'),
+ badfile:tr('Check your PDF, PNG, JPEG, DOCX, XLSX or UTF-8 TXT file.','Проверьте PDF, PNG, JPEG, DOCX, XLSX или TXT в UTF-8.'),
+ emptydoc:tr('No text found. Try a clearer scan.','Текст не найден. Попробуйте более чёткий скан.'),
+ ocr:tr('OCR failed. Check Tesseract, eng and rus, or try a smaller scan.','Ошибка OCR. Проверьте Tesseract, eng и rus или уменьшите скан.'),
+ scanlimit:tr('Split the PDF into batches of up to 5 scanned pages.','Разделите PDF на части до 5 сканов в каждой.'),
  oversize:tr('Import or selection exceeds the size limit.','Превышен размер файла или выбранных фрагментов.'),
  libraries:tr('Install requirements.txt and restart YRVAL OS.','Установите зависимости из requirements.txt и перезапустите YRVAL OS.'),
  picksource:tr('Choose 1–5 excerpts and enter a question.','Выберите 1–5 фрагментов и введите вопрос.'),
@@ -118,7 +120,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.7</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.8</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -160,6 +162,7 @@ function wizard(){
 
 function dashboard(){
  const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет'),library:tr('Knowledge','База знаний')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ if(S.me.role==='Owner')pages.activity=tr('Activity','Активность')
  pages.gateway='AI Gateway'
  if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
@@ -174,6 +177,7 @@ function dashboard(){
  decorate()
  if(page==='library')return knowledgePage(view).catch(failure)
  if(page==='core')return corePage(view).catch(failure)
+ if(page==='activity')return activityPage(view).catch(failure)
  if(page==='desk')return personalPage(view)
  if(page==='gateway')return gatewayPage(view)
  if(['home','sources','decisions'].includes(page)&&perms('run')){
@@ -203,9 +207,25 @@ function dashboard(){
  }
  if(page==='people'){
   const roles=S.me.role==='Owner'?Object.keys(S.roles).filter(k=>k!=='Owner'):['Employee','Guest']
-  view.innerHTML=panel(heading(tr('Members','Сотрудники'))+S.people.map(p=>'<p>'+esc([p.name,p.email,p.dept,p.role].join(' · '))+'</p>').join('')+S.pending.map((p,i)=>'<p>'+esc(p.email)+' '+btn('cancel'+i,tr('Revoke invitation','Отозвать приглашение'))+'</p>').join(''))+
+  const canEdit=p=>S.me.role==='Owner'&&p.role!=='Owner'&&Array.isArray(S.suspended)
+  const blocked=p=>S.suspended?.includes(p.email)
+  const member=(p,i)=>'<div class="accessRow"><div><strong>'+esc(p.name)+'</strong> · '+esc(p.dept)+' · '+esc(p.role)+
+   '<br>'+esc(p.email)+(blocked(p)?' · <strong>'+tr('Suspended','Доступ закрыт')+'</strong>':'')+'</div>'+
+   (canEdit(p)?btn('access'+i,blocked(p)?tr('Restore access','Вернуть доступ'):tr('Suspend access','Закрыть доступ')):'')+'</div>'
+  const events=S.accessEvents?.length?panel(heading(tr('Access changes · latest 50','Изменения доступа · последние 50'))+
+   S.accessEvents.map(e=>'<p><strong>'+esc(e.target)+'</strong> · '+(e.suspended?tr('Suspended','Доступ закрыт'):tr('Restored','Доступ возвращён'))+
+    '<br>'+esc(e.created)+' UTC · '+esc(e.actor)+'</p>').join('')):''
+  view.innerHTML=panel(heading(tr('Members','Сотрудники'))+S.people.map(member).join('')+S.pending.map((p,i)=>'<p>'+esc(p.email)+' '+btn('cancel'+i,tr('Revoke invitation','Отозвать приглашение'))+'</p>').join(''))+events+
    panel(heading(tr('Invite by link','Приглашение по ссылке'))+inviteForm(S.departments,roles)+btn('invite',tr('Generate link','Создать ссылку'),true))+
    (perms('settings')?panel(heading(tr('Custom role','Своя роль'))+input('custom',tr('Role name','Название роли'))+check('run',tr('Run tasks','Запуск задач'))+check('manage',tr('Manage agents','Управление агентами'),false)+check('allow',tr('Invite employees and guests','Приглашение сотрудников и гостей'),false)+save()):'')
+  S.people.forEach((p,i)=>on('access'+i,async()=>{
+   const suspended=!blocked(p)
+   const message=suspended?tr('End all sessions and block new assignments? Existing tasks will be kept.','Завершить все сеансы и запретить новые поручения? Текущие задания сохранятся.'):
+    tr('Restore access? This person will need to sign in again.','Вернуть доступ? Сотруднику нужно будет войти заново.')
+   if(!confirm(p.email+'\n'+message))return
+   await request('access',{email:p.email,suspended})
+   await refresh()
+  }))
   S.pending.forEach((p,i)=>on('cancel'+i,async()=>{await request('revoke',{email:p.email});link='';await refresh()}))
   on('invite',async()=>{link=(await request('invite',inviteData())).ticket;await refresh();window.scrollTo(0,0)})
   on('save',async()=>{await request('role',{name:val('custom'),permissions:['run','manage','invite'].filter(k=>$('#'+(k==='invite'?'allow':k)).checked)});await refresh()})
@@ -382,7 +402,7 @@ function personalPage(view){
  on('newPersonal',()=>edit({}))
  if(!current)return edit({})
  const id=current.id,r=routes.find(x=>x.name===current.route)
- box.innerHTML=row(heading(current.name)+btn('changePersonal',tr('Edit','Изменить')))+
+ box.innerHTML=row(heading(current.name+' · #'+current.id)+btn('changePersonal',tr('Edit','Изменить')))+
   '<small>'+esc(r?destination(r):tr('Model unavailable. Edit this agent.','Модель недоступна. Измените агента.'))+'</small><div id="thread"></div>'
  on('changePersonal',()=>edit(current))
  const thread=$('#thread')

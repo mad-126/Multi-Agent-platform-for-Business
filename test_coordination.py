@@ -17,6 +17,45 @@ class CoordinationTests(unittest.TestCase):
     def assign(self):
         return self.call('/assign', self.request(), self.owner)['id']
 
+    def test_suspend_and_restore(self):
+        self.assign()
+        person = dict(self.user,email=self.limit['email'])
+        other = self.call('/login',person)['cookie']
+        change = dict(email=person['email'],suspended=True)
+        for _ in range(2):
+            self.call('/access',change,self.owner)
+        for token in (other,self.staff):
+            self.assertNotIn('me',self.call('/state',{},token))
+            with self.assertRaisesRegex(ValueError,'credentials'):
+                self.items(token)
+        with self.assertRaisesRegex(ValueError,'credentials'):
+            self.call('/login',person)
+        with self.assertRaisesRegex(ValueError,'denied'):
+            self.call('/assign',dict(self.request(),ref='next'),self.owner)
+        board = self.call('/missions',{},self.owner)
+        self.assertNotIn(person['email'],[p['email'] for p in board['team']])
+        self.assertEqual(len(board['items']),2)
+        self.call('/access',dict(change,suspended=False),self.owner)
+        self.assertNotIn('me',self.call('/state',{},other))
+        fresh = self.call('/login',person)['cookie']
+        self.assertEqual(len(self.items(fresh)),1)
+        self.call('/assign',dict(self.request(),ref='next'),self.owner)
+        state = self.call('/state',{},self.owner)
+        self.assertEqual(state['suspended'],[])
+        self.assertEqual([e['suspended'] for e in state['accessEvents']],[0,1])
+        self.assertEqual(state['accessEvents'][0]['actor'],self.user['email'])
+
+    def test_access_owner_only(self):
+        for target, token in [(self.user['email'],self.owner),('missing@example.org',self.owner),
+                              (self.limit['email'],self.staff)]:
+            with self.assertRaisesRegex(ValueError,'denied'):
+                self.call('/access',dict(email=target,suspended=True),token)
+        with self.assertRaisesRegex(ValueError,'invalid'):
+            self.call('/access',dict(email=self.limit['email'],suspended='false'),self.owner)
+        self.assertEqual(self.call('/state',{},self.owner)['accessEvents'],[])
+        for key in ('accessEvents','suspended'):
+            self.assertNotIn(key,self.call('/state',{},self.staff))
+
     def items(self, sid):
         return self.call('/missions',{},sid)['items']
 

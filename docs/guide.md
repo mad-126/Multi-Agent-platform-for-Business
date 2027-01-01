@@ -1,6 +1,27 @@
-# YRVAL OS 0.7-dev · User guide
+# YRVAL OS 0.8-dev · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
+
+## Owner's daily workflow
+
+**YRVAL Core** calculates a daily brief locally when opened or refreshed. It counts today's accepted tasks and AI usage since midnight UTC. Overdue, awaiting review, suspended assignees and reached limits describe the current situation. These counts can overlap. No scheduled emails or model calls are involved.
+
+**Reassign** transfers the goal, deadline and instructions to an active colleague with permission to run tasks who is not already on the goal. The option appears only when someone is eligible. Return a submission for changes before transferring it. Accepted work stays with the original contributor. The new assignee starts at Assigned. Previous submissions and comments remain in the owner's transfer history, which shows the 50 latest transfers across the workspace.
+
+**Activity** compares today's usage or the last 7 or 30 calendar days including today (UTC). Open tasks and current monthly totals are independent of this filter. A personal agent is identified by its number in My workspace. Earlier calls without an identifier cannot be reliably assigned to an individual agent. Core shares a budget with coordination, workspace tools and model checks. Shared agents are tracked by name. Renaming one moves its usage and limit to the new name.
+
+Set a monthly USD threshold per agent. Zero pauses calls. Clear the field to remove a threshold. Employee limits also apply. Both model rates are required for capped calls. Charges are estimates based on reported tokens. Missing usage can leave gaps and the final call can exceed the remaining amount. Use provider limits for strict billing control.
+
+## Local scan import
+
+Use trusted PNG or JPEG files up to 16 megapixels or PDFs with up to five pages without extractable text. Text pages bypass OCR. Check excerpts marked OCR against the original before sharing or relying on numbers. For native installations install Tesseract on PATH with eng and rus language data, then restart the app. Check with `tesseract --list-langs`. Docker includes both packs.
+
+
+## Suspend or restore access
+
+Open **Organization → Members** as the owner. Check the email address, select **Suspend access** and confirm. All sessions become invalid for subsequent requests. Previously loaded pages and requests already in progress may remain visible or finish. Core excludes this person from new assignments. Existing tasks, documents and account data stay in place. Review outstanding work manually.
+
+Choose **Restore access** to allow a fresh login. Old sessions stay invalid. Only the owner can change access or see the last 50 changes with the actor, target and UTC time. The owner cannot be suspended. This log covers suspensions and restorations only.
 
 ## Local setup
 
@@ -14,7 +35,7 @@ Choose English or Russian. Use the demo for a read-only tour, or complete setup 
 
 1. Sign in with run permission. Choose **Knowledge → Add source**. Try a note named “Support policy” with the text “Respond within 15 minutes”. Search for “respond” locally without a model.
 2. New material is private by default. Owners, administrators, executives and department heads can share within their own department. The owner can read department material and publish company-wide. Other users’ private sources are inaccessible to the owner through the app. Authors can delete their documents. The owner can remove shared documents. SQLite storage is unencrypted.
-3. Import text PDF, DOCX paragraphs and tables, XLSX cached values from visible sheets or UTF-8 TXT. Hidden rows and columns within visible sheets can be included. Formulas are not recalculated. Limits are 5 MiB, 150 PDF pages, 250,000 characters and 3,000 excerpts. The library stores extracted text and titles. Scans require prior OCR. Use trusted files with synthetic content.
+3. Import text PDF, DOCX paragraphs and tables, XLSX cached values from visible sheets or UTF-8 TXT. Hidden rows and columns within visible sheets can be included. Formulas are not recalculated. Limits are 5 MiB, 150 PDF pages, 250,000 characters and 3,000 excerpts. The library stores extracted text and titles. Use trusted files with synthetic content.
 4. Accepted work includes your accepted assignments or all accepted assignments for the owner. Drafts and private conversations are excluded. Search matches words in titles and text locally without embeddings.
 5. Choose 1–5 excerpts (up to 30,000 characters), a personal agent or an owner Core model. Enter a question and check the destination. Instructions, the question and selected text go to the model. Click [1] to inspect the excerpt. The app checks reference numbers. Verify the claims yourself. Answers disappear when you leave the page. AI Gateway accounts for usage.
 

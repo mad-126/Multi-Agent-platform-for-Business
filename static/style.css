@@ -1,4 +1,29 @@
+.dailyBrief{border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin:18px 0;background:linear-gradient(115deg,var(--soft),var(--paper));display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.dailyBrief small{font-weight:700;color:var(--blue);letter-spacing:.08em}
+.dailyBrief h2{margin:8px 0}
+.dailyBrief p{margin:0;line-height:1.75}
+.dailyFlags,.limitForm{display:flex;gap:8px;align-items:center}
+.dailyFlags{flex-wrap:wrap}
+.dailyFlags span{border-radius:10px;padding:9px 12px;background:var(--paper);border:1px solid var(--line);font-size:13px}
+.dailyFlags b{color:var(--blue);padding-left:6px}
+.activityGrid{overflow:auto;max-height:60vh;font-variant-numeric:tabular-nums}
+.activityGrid th{position:sticky;top:0;background:var(--paper)}
+.activityGrid td:first-child{min-width:170px;max-width:260px;overflow-wrap:anywhere;white-space:normal}
+.activityGrid td{white-space:nowrap}
+.activityGrid progress{display:block;width:96px;height:7px;accent-color:var(--blue)}
+.activityGrid .limitForm input{width:100px;margin:0}
+.limitHit{display:block;color:var(--blue)}
+.coreItem summary{cursor:pointer;color:var(--blue);margin:12px 0}
+
+.dailyBrief+.tools{margin:18px 0 0;justify-content:flex-start;flex-wrap:wrap;gap:10px}
+.dailyBrief+.tools small{margin-left:auto}
+.activityGrid td strong{display:inline;font-size:15px;letter-spacing:normal}
+.activityGrid td strong.limitHit{display:block}
+.activityGrid td small{display:inline-block;margin-top:4px}
+
 *{box-sizing:border-box}
+.accessRow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0;overflow-wrap:anywhere}
+.accessRow+.accessRow{border-top:1px solid #8796a533}
 :root{--base:#f7f8fb;--paper:#fff;--line:#e1e4ec;--ink:#12141a;--sub:#626b7d;--blue:#245fe4;--soft:#ecf2ff;color-scheme:light}
 .dark{--base:#0a0a0b;--paper:#161618;--line:#2a2a31;--ink:#fafafa;--sub:#a1a1aa;--blue:#75a7ff;--soft:#192742;color-scheme:dark}
 body{margin:0;background:var(--base);color:var(--ink);font:15px/1.5 "Segoe UI",sans-serif}

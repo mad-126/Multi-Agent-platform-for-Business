@@ -35,12 +35,14 @@ async function knowledgePage(view,focusDoc=null){
   box.innerHTML=panel(heading(tr('Add a document or note','Добавить документ или заметку'))+
    row(picker('kbType',tr('Source','Источник'),option('file',tr('File','Файл'))+option('note',tr('Note','Заметка')))+
    picker('kbScope',tr('Who can read this?','Кто увидит материал?'),scopes.map(s=>option(s,scope[s]+(s==='department'?' · '+S.me.dept:'')+(s==='department'&&!owner?tr(' + owner',' + владелец'):''))).join('')))+
-   '<div id="kbFileBox">'+input('kbFile','PDF · DOCX · XLSX · TXT · 5 MB','','file')+'</div>'+
+   '<div id="kbFileBox">'+input('kbFile','PDF · PNG · JPEG · DOCX · XLSX · TXT · 5 MB','','file')+
+    '<small>'+tr('Local OCR · English + Russian · up to 5 scanned PDF pages. Verify recognized figures.',
+    'Локальное OCR · русский и английский · до 5 сканов в PDF. Сверяйте распознанные цифры.')+'</small></div>'+
    '<div id="kbNoteBox" hidden>'+input('kbName',tr('Title','Название'))+area('kbText',tr('Note','Заметка'))+'</div>'+
    '<p>'+tr('Only extracted text is saved. Check the visibility and remove confidential content before sharing.',
    'Сохраняется извлечённый текст. Перед публикацией проверьте доступ и уберите конфиденциальные данные.')+'</p>'+
    row(btn('kbSave',tr('Add to library','Добавить в базу'),true)+btn('kbCancel',tr('Cancel','Отмена'))))
-  $('#kbFile').accept='.pdf,.xlsx,.docx,.txt'
+  $('#kbFile').accept='.pdf,.xlsx,.docx,.txt,.png,.jpg,.jpeg'
   $('#kbType').onchange=()=>{
    $('#kbNoteBox').hidden=val('kbType')!=='note'
    $('#kbFileBox').hidden=!$('#kbNoteBox').hidden

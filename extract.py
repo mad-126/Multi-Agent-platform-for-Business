@@ -1,6 +1,8 @@
 """Bounded text import. The parent runs this file in a short-lived process."""
 import io
 import json
+import os
+import subprocess
 import sys
 import zipfile
 
@@ -21,18 +23,56 @@ def validate_office(stream):
     stream.seek(0)
 
 
+def recognize(image):
+    from PIL import Image, ImageOps
+    if max(image.size)>12000 or image.width*image.height>16000000:
+        raise ValueError('oversize')
+    image = ImageOps.exif_transpose(image).convert('RGBA')
+    white = Image.new('RGB',image.size,'white')
+    white.paste(image,mask=image.getchannel('A'))
+    white.thumbnail((2500,2500))
+    buf = io.BytesIO()
+    white.convert('L').save(buf,format='PNG')
+    try:
+        result = subprocess.run(['tesseract','stdin','stdout','-l','eng+rus'],
+            input=buf.getvalue(),capture_output=True,timeout=18,check=True,
+            env=dict(os.environ,OMP_THREAD_LIMIT='1'))
+    except (OSError,subprocess.SubprocessError):
+        raise ValueError('ocr') from None
+    if b'Failed loading language' in result.stderr:
+        raise ValueError('ocr')
+    return result.stdout.decode('utf8')
+
+
 def sections(ext, raw):
     stream = io.BytesIO(raw)
     if ext == 'txt':
         for n,line in enumerate(raw.decode('utf-8-sig').splitlines(),1):
             yield f'L{n}',line
+    elif ext in ('jpg','jpeg','png'):
+        from PIL import Image
+        with Image.open(stream,formats=['PNG' if ext=='png' else 'JPEG']) as image:
+            yield 'OCR · 1',recognize(image)
     elif ext == 'pdf':
         from pypdf import PdfReader
         pdf = PdfReader(stream)
         if pdf.is_encrypted or len(pdf.pages)>150:
             raise ValueError('invalid')
+        scans = 0
         for n,page in enumerate(pdf.pages,1):
-            yield f'PDF · {n}',page.extract_text()
+            text = page.extract_text()
+            if text.strip():
+                yield f'PDF · {n}',text
+                continue
+            scans += 1
+            if scans>5:
+                raise ValueError('scanlimit')
+            if scans==1:
+                import pypdfium2
+                renderer = pypdfium2.PdfDocument(raw)
+            sheet = renderer[n-1]
+            scale = min(3,2400/max(sheet.get_size()))
+            yield f'PDF · {n} · OCR',recognize(sheet.render(scale=scale).to_pil())
     elif ext == 'docx':
         from docx import Document
         from docx.text.paragraph import Paragraph
@@ -90,4 +130,4 @@ if __name__=='__main__':
     except ImportError:
         print('"libraries"')
     except Exception as error:
-        print(json.dumps(str(error) if str(error) in ('oversize','emptydoc') else 'badfile'))
+        print(json.dumps(str(error) if str(error) in ('oversize','emptydoc','ocr','scanlimit') else 'badfile'))

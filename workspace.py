@@ -6,9 +6,10 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import closing, nullcontext
+from contextlib import ExitStack, closing
 from http.cookies import SimpleCookie
 
+import control
 import coordination
 import gateway
 import knowledge
@@ -54,22 +55,48 @@ def connect():
     DB.parent.mkdir(exist_ok=True)
     db = sqlite3.connect(DB, timeout=10)
     db.row_factory = sqlite3.Row
-    db.executescript("""
+    # Commit schema creation once, even on a slow container volume.
+    schema = """
     CREATE TABLE IF NOT EXISTS org(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT);
     CREATE TABLE IF NOT EXISTS people(email TEXT PRIMARY KEY, name TEXT, role TEXT, dept TEXT,
         salt BLOB, verifier BLOB);
     CREATE TABLE IF NOT EXISTS tickets(token TEXT PRIMARY KEY, email TEXT UNIQUE, role TEXT,
         dept TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, email TEXT, expires INTEGER);
+    CREATE TABLE IF NOT EXISTS suspended(email TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS access_events(
+        id INTEGER PRIMARY KEY, actor TEXT NOT NULL, target TEXT NOT NULL,
+        suspended INTEGER NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
-    """)
-    db.executescript(ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA)
+    """
+    schema += ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA + control.SCHEMA
+    try:
+        db.executescript('BEGIN;\n' + schema + '\nCOMMIT;')
+    except sqlite3.Error:
+        db.close()
+        raise
     return db
 
 
 def auth(db, token):
     return db.execute('SELECT p.* FROM people p JOIN sessions s ON p.email=s.email '
-                      'WHERE s.token=? AND s.expires>?', (digest(token), time.time())).fetchone()
+                      'WHERE s.token=? AND s.expires>? AND p.email NOT IN (SELECT email FROM suspended)',
+                      (digest(token), time.time())).fetchone()
+
+
+def change_access(db, user, data):
+    require(user['role']=='Owner','denied')
+    email = address(data)
+    suspend = data.get('suspended')
+    require(isinstance(suspend,bool))
+    db.execute('BEGIN IMMEDIATE')
+    require(db.execute("SELECT 1 FROM people WHERE email=? AND role!='Owner'",(email,)).fetchone(),'denied')
+    sql = 'INSERT OR IGNORE INTO suspended VALUES(?)' if suspend else 'DELETE FROM suspended WHERE email=?'
+    if db.execute(sql,(email,)).rowcount:
+        db.execute('DELETE FROM sessions WHERE email=?',(email,))
+        db.execute('INSERT INTO access_events(actor,target,suspended) VALUES(?,?,?)',
+                   (user['email'],email,suspend))
+    return {}
 
 
 def invite(db, data, org, owner):
@@ -123,6 +150,10 @@ def dispatch(db, path, data, cookie):
         allowed = ops.scope(org,user)
         result['agents'] = [a for a in org['agents'] if a['dept'] in allowed]
         result['departments'] = allowed
+        if user['role']=='Owner':
+            result['suspended'] = [r[0] for r in db.execute('SELECT email FROM suspended')]
+            result['accessEvents'] = [dict(r) for r in db.execute(
+                'SELECT actor,target,suspended,created FROM access_events ORDER BY id DESC LIMIT 50')]
         if 'invite' in perms:
             result['people'] = [dict(r) for r in db.execute('SELECT name,email,role,dept FROM people') if r['dept'] in allowed]
             result['pending'] = [dict(r) for r in db.execute(
@@ -174,12 +205,23 @@ def dispatch(db, path, data, cookie):
                         db.execute('INSERT INTO reports(email,body) VALUES(?,?)',(email,json.dumps(report)))
         sid = secrets.token_urlsafe(32)
         db.execute('DELETE FROM sessions WHERE expires<=?',(now,))
+        require(not db.execute('SELECT 1 FROM suspended WHERE email=?',(email,)).fetchone(),'credentials')
         db.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(sid),email,now+43200))
         return dict(cookie=sid,ticket=ticket)
     require(user,'credentials')
     perms = org['roles'][user['role']]
     owner = user['role']=='Owner'
     allowed = ops.scope(org,user)
+    if path == '/access':
+        return change_access(db,user,data)
+    if path in ('/activity','/agent-limit'):
+        require(owner,'denied')
+        db.execute('BEGIN' if path=='/activity' else 'BEGIN IMMEDIATE')
+        org = json.loads(db.execute('SELECT body FROM org').fetchone()[0])
+        if path=='/activity':
+            return control.report(db,org,data.get('days',1))
+        control.set_limit(db,org,data.get('unit'),data.get('cap'))
+        return {}
     if path == '/budget':
         require(owner,'denied')
         personal.set_budget(db,address(data),data['cap'])
@@ -205,6 +247,9 @@ def dispatch(db, path, data, cookie):
             if old:
                 idx = [x['name'] for x in agents].index(old)
                 require(agents[idx]['dept'] in allowed,'denied')
+                if old!=a['name']:
+                    db.execute("UPDATE ai_usage SET agent=? WHERE kind='agent' AND agent=?",(a['name'],old))
+                    db.execute('UPDATE agent_limits SET key=? WHERE key=?',('team:'+a['name'],'team:'+old))
                 agents[idx] = a
             else:
                 require(len(agents)<32)
@@ -241,6 +286,7 @@ def dispatch(db, path, data, cookie):
 
     def single(kind, role, payload, lang, route='Default'):
         personal.authorize(db,user['email'],[meter.routes[route]])
+        control.authorize(db,'core',meter.routes[route])
         try:
             text = meter.call(kind,'',route,role,payload,lang)
         except Exception:
@@ -290,6 +336,9 @@ def dispatch(db, path, data, cookie):
                         and coordinator == 'Default', 'changed')
             selected = [meter.routes[staff[n].get('route','Default')] for n in data['team']]
             personal.authorize(db,user['email'],selected+[meter.routes[coordinator]])
+            for name,route in zip(data['team'],selected):
+                control.authorize(db,'team:'+name,route)
+            control.authorize(db,'core',meter.routes[coordinator])
         if data['mode']=='ai' and data['csv']:
             depts = core.analyze(data['csv'])
             require(all(staff[n]['dept'] in depts for n in data['team']), 'mismatch')
@@ -353,7 +402,17 @@ class Handler(core.BaseHTTPRequestHandler):
                 exclusive = self.path=='/consult' or self.path in coordination.AI or self.path in ('/probe','/draft','/explain','/chat','/clear','/personal') or (
                     self.path == '/run' and data.get('mode') == 'ai')
                 actor = auth(db,cookie) if exclusive else None
-                with personal.account_lock(actor['email']) if actor else nullcontext(), db:
+                with ExitStack() as locks, db:
+                    if actor:
+                        locks.enter_context(personal.account_lock(actor['email']))
+                        if self.path not in ('/personal','/clear','/chat','/assist') and not (
+                                self.path=='/consult' and data.get('agent') is not None):
+                            keys = {'core'}
+                            if self.path=='/run':
+                                keys.update('team:'+name for name in data['team'])
+                            for unit in sorted(keys):
+                                if db.execute('SELECT 1 FROM agent_limits WHERE key=?',(unit,)).fetchone():
+                                    locks.enter_context(personal.account_lock(('unit',unit)))
                     result=dispatch(db,self.path,data,cookie)
             if self.path in ('/setup','/provider') and key:
                 core.KEY=key

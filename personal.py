@@ -1,7 +1,8 @@
 """Personal assistants and monthly usage controls for one local workspace."""
-import math
 import threading
 from contextlib import contextmanager
+
+import control
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS personal_agents(
@@ -51,12 +52,7 @@ def set_budget(db, email, value):
     if value == '':
         db.execute('DELETE FROM budgets WHERE email=?', (email,))
         return
-    if not isinstance(value, str) or len(value) > 24:
-        raise ValueError('invalid')
-    amount = float(value)
-    if not math.isfinite(amount) or not 0 <= amount <= 1e6:
-        raise ValueError('invalid')
-    db.execute('INSERT OR REPLACE INTO budgets VALUES(?,?)', (email, amount))
+    db.execute('INSERT OR REPLACE INTO budgets VALUES(?,?)', (email, control.amount(value)))
 
 
 def authorize(db, email, routes):
@@ -110,6 +106,8 @@ def handle(db, path, data, meter, field):
     if not route or data.get('route') != route or data.get('approved') is not True:
         raise ValueError('changed')
     authorize(db,email,[route])
+    tag = '#'+str(agent['id'])
+    control.authorize(db,'personal:'+tag,route)
     prompt = field(data,'prompt',3000)
     payload = dict(task=prompt)
     if data.get('context') is True:
@@ -118,7 +116,7 @@ def handle(db, path, data, meter, field):
             raise ValueError('changed')
         payload['history'] = [dict(question=t['prompt'],answer=t['answer']) for t in recent]
     try:
-        answer = meter.call('personal','',agent['route'],agent['instruction'],payload,data.get('lang'))
+        answer = meter.call('personal',tag,agent['route'],agent['instruction'],payload,data.get('lang'))
     except Exception:
         meter.flush(db)
         return dict(error='failed')

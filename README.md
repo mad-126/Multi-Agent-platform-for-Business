@@ -4,8 +4,17 @@
 <p align="center"><strong>One AI workspace for the company</strong><br>
 Connect models, assign agents and check business decisions against real metrics.</p>
 
-<p align="center">v0.7-dev · Local preview · MIT · English / Русский</p>
+<p align="center">v0.8-dev · Local preview · MIT · English / Русский</p>
 <p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.md">Product vision</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
+
+## In v0.8
+
+Start in **YRVAL Core** for today's brief. Reassign unfinished tasks, then open **Activity** to compare employee and agent usage or set monthly agent limits. **Knowledge** now reads PNG, JPEG and scanned PDF pages locally with Tesseract. Docker includes English and Russian OCR.
+
+
+## Access control
+
+The owner can suspend or restore a team member in **Organization** and review the latest access changes. Core keeps existing assignments and excludes suspended members from new plans.
 
 ## Corporate memory
 
