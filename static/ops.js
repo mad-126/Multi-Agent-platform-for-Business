@@ -43,13 +43,24 @@ const goalText=a=>a.target==null?'—':(a.goal==='up'?'≥ ':'≤ ')+number(a.ta
 const badge=(s,t)=>'<span class="badge '+s+'">'+esc(t)+'</span>'
 const verdict=s=>badge(s,({met:tr('On target','В норме'),miss:tr('Off target','Вне цели'),unknown:tr('Unverified','Нет оценки')})[s])
 const box=(title,body)=>'<div class="panel"><h3>'+esc(title)+'</h3>'+body+'</div>'
+function sparkDescription(readings){
+ if(!readings.length)return tr('No readings','Нет замеров')
+ const first=readings[0],last=readings.at(-1)
+ const value=a=>a.value==null?tr('missing reading','нет замера'):number(a.value)+' '+a.unit
+ const start=timeText(first.period)+': '+value(first)
+ const summary=tr('Trend: ','Динамика: ')+start+(readings.length>1?' → '+timeText(last.period)+': '+value(last):'')
+ if(readings.some(a=>a.value==null))return summary+tr('. Missing reading; chart unavailable.','. Нет замера; график недоступен.')
+ if(readings.length<2)return summary+tr('. Not enough readings.','. Недостаточно замеров.')
+ return summary
+}
 function spark(series,i){
- const data=series.slice(-12).map(a=>a.value)
- if(data.length<2||data.includes(null))return '<div class="gap">—</div>'
+ const readings=series.slice(-12),data=readings.map(a=>a.value)
+ const name=' role="img" aria-label="'+esc(sparkDescription(readings))+'"'
+ if(data.length<2||data.includes(null))return '<div class="gap"'+name+'>—</div>'
  const lo=Math.min(...data),hi=Math.max(...data)
  const points=data.map((v,k)=>(k*240/(data.length-1)).toFixed(2)+','+(hi===lo?27:48-(v-lo)/(hi-lo)*40).toFixed(2))
  const color=series.at(-1).status==='miss'?'#ed8140':'#3476ff'
- return '<svg class="spark" viewBox="0 0 240 60" preserveAspectRatio="none"><defs><linearGradient id="t'+i+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".21"/><stop offset="1" stop-color="'+color+'" stop-opacity=".01"/></linearGradient></defs><path fill="url(#t'+i+')" d="M0,60 L'+points.join(' ')+' L240,60Z"/><polyline fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" points="'+points.join(' ')+'"/></svg>'
+ return '<svg class="spark"'+name+' viewBox="0 0 240 60" preserveAspectRatio="none"><defs><linearGradient id="t'+i+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".21"/><stop offset="1" stop-color="'+color+'" stop-opacity=".01"/></linearGradient></defs><path fill="url(#t'+i+')" d="M0,60 L'+points.join(' ')+' L240,60Z"/><polyline fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" points="'+points.join(' ')+'"/></svg>'
 }
 function change(a,b){
  if(b==null||b===0||a.value==null)return '—'
