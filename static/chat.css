@@ -1,0 +1,35 @@
+.chatLayout{display:grid;grid-template-columns:235px minmax(0,1fr);gap:24px;align-items:start}
+.chatLayout .chatSide{min-width:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:16px;position:static;display:block}
+.chatSide .row{display:flex;flex-wrap:nowrap;align-items:end;gap:6px;margin-bottom:12px}
+.chatSide .row label{min-width:0;margin:0}
+.chatSide .row button{flex:0 0 42px;padding-inline:0}
+.chatSide button{width:100%;margin:0}
+#chatList{max-height:48vh;overflow:auto;display:grid;gap:6px}
+#chatList button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.chatMain{min-width:0;max-width:980px;width:100%;margin:0 auto}
+.chatMeta{overflow-wrap:anywhere;padding:12px 4px}
+.chatMeta summary{cursor:pointer;font-weight:600}
+.chatHello{text-align:center;padding:clamp(30px,8vh,95px) 20px 34px}
+.chatHello h2{font-size:clamp(23px,3vw,34px);letter-spacing:-.04em;margin:12px auto}
+.chatHello p,.chatMain small{color:var(--sub)}
+.askBox{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 8px 36px #152b5509}
+.askBox:focus-within{border-color:var(--blue)}
+.askBox textarea{background:transparent;outline:none;border:none;padding:6px 4px;font-size:17px}
+.chatControls,.citeRow,#clipTray{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.chatControls label{flex:1;min-width:124px;margin:0}
+.chatControls button{margin:0}
+.askBox>label:has(input[type=checkbox]){display:inline-block;margin:12px 16px 0 0;color:var(--sub)}
+#sourceResults{max-height:370px;overflow:auto;margin-top:12px}
+.chatMain blockquote{margin:12px 0 6px;padding:12px 16px;background:var(--soft);border-left:3px solid var(--blue);overflow-wrap:anywhere}
+#chatFlow{max-height:53vh;overflow:auto;padding-right:6px}
+#chatFlow article{margin-bottom:20px}
+.chatMain .question{white-space:pre-wrap;overflow-wrap:anywhere;max-width:84%;width:fit-content;margin:6px 0 14px auto;background:var(--soft);border-radius:18px 18px 3px 18px;padding:14px 18px}
+.chatMain .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
+.chatMain .reply{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px;overflow-wrap:anywhere}
+.chatMain .reply small{font-weight:600;color:var(--blue)}
+.chatMain .reply p{white-space:pre-wrap;line-height:1.55;margin-bottom:0}
+.citeRow button,#clipTray button{font-size:13px;padding:7px 10px;overflow-wrap:anywhere}
+#liveOutput{max-height:40vh;overflow:auto}
+#liveOutput p:empty:after{content:"…"}
+@media(max-width:1140px){.chatLayout{grid-template-columns:200px minmax(0,1fr);gap:14px}}
+@media(max-width:740px){.chatLayout{grid-template-columns:minmax(0,1fr)}#chatList{max-height:120px}.chatHello{padding:10px 0}.chatHello img{width:32px;height:32px}.askBox{padding:12px}.chatControls button{flex:1}.chatSide .row label{flex:1}}

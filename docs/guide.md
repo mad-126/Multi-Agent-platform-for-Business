@@ -1,6 +1,12 @@
-# YRVAL OS 0.9.0 · User guide
+# YRVAL OS 0.9.1 · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
+
+## AI chat
+
+1. Add a model in AI Gateway. Open **AI chat**, enter a project name and choose a model. Choose a distinct second model to compare. Calls are made sequentially and billed separately under the employee and Core thresholds. Turn off streaming for endpoints without Chat Completions SSE support.
+2. **Sources** saves uploads to private Knowledge. Pick up to five excerpts to send. Check both destinations before confirming. Clicking a source checks today's permissions. Source numbers alone do not prove a claim. Removing a document does not erase its past answers.
+3. Optional context adds the last three questions and up to 2,500 characters of the first answer to each. History shows the latest 50 turns. Search matches older turns too. Open the title to rename, move, star or delete the chat. Deletion leaves uploaded files in Knowledge. Projects organize personal conversations and do not share access.
 
 ## Pilot setup · 0.9.0
 

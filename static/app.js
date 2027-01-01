@@ -138,7 +138,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.0</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.1</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -182,11 +182,12 @@ function dashboard(){
  const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет'),library:tr('Knowledge','База знаний')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
  if(S.me.role==='Owner')pages.activity=tr('Activity','Активность')
  pages.gateway='AI Gateway'
+ if(perms('run'))Object.assign(pages,{conversations:tr('AI chat','ИИ-чат')})
  if(S.me.role==='Owner')pages.structure=tr('Departments','Структура')
  pages.security=tr('Security','Безопасность')
  if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
- main.innerHTML='<nav>'+Object.entries(pages).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
+ main.innerHTML='<nav>'+Object.entries(pages).sort(([a],[b])=>Number(b==='conversations')-Number(a==='conversations')).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
  (link?panel(heading(tr('Single-use link · 48 hours','Одноразовая ссылка · 48 часов'))+input('url',tr('Copy and share privately','Скопируйте и передайте лично'),location.origin+'/#'+link)+btn('close',tr('Dismiss','Закрыть'))):'')+
  '<div class="eyebrow">'+esc(S.me.role)+' / '+esc(S.me.dept)+'</div><h1>'+pages[page]+'</h1><section></section>'
  $('#'+page).classList.add('active')
@@ -197,6 +198,7 @@ function dashboard(){
  if(S.unit?.lead||S.unit?.agent||S.localOnly)view.insertAdjacentHTML('beforebegin','<small>'+[S.unit.lead,S.unit.agent,S.localOnly?tr('Ollama only','Только Ollama'):''].filter(Boolean).map(esc).join(' · ')+'</small>')
  decorate()
  if(page==='structure')return structurePage(view)
+ if(page==='conversations')return conversationPage(view).catch(failure)
  if(page==='security')return securityPage(view).catch(failure)
  if(page==='library')return knowledgePage(view).catch(failure)
  if(page==='core')return corePage(view).catch(failure)

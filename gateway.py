@@ -118,8 +118,9 @@ class Meter:
         usage = {}
         ok = False
         try:
+            options = {'stream':self.stream} if getattr(self,'stream',None) else {}
             answer = server.ask(role, payload, r['model'], lang,
-                                endpoint=endpoint, key=key, usage=usage)
+                                endpoint=endpoint, key=key, usage=usage,**options)
             ok = True
             return answer
         finally:

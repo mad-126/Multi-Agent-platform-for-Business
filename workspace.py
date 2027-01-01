@@ -11,6 +11,7 @@ from contextlib import ExitStack, closing
 from http.cookies import SimpleCookie
 
 import control
+import conversations
 import coordination
 import gateway
 import governance
@@ -73,7 +74,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """
     schema += ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA + control.SCHEMA
-    schema += governance.SCHEMA
+    schema += governance.SCHEMA + conversations.SCHEMA
     try:
         db.executescript('BEGIN;\n' + schema + '\nCOMMIT;')
     except sqlite3.Error:
@@ -132,7 +133,7 @@ def agent(data, org):
     return dict(name=field(data, 'name', 60), dept=dept, route=route, instruction=field(data, 'instruction', 2000))
 
 
-def dispatch(db, path, data, cookie):
+def dispatch(db, path, data, cookie,emit=None):
     row = db.execute('SELECT body FROM org').fetchone()
     org = json.loads(row[0]) if row else None
     user = auth(db, cookie)
@@ -318,6 +319,9 @@ def dispatch(db, path, data, cookie):
         if path in ('/explain','/draft'):
             raise ValueError('denied')
 
+    if path in conversations.PATHS:
+        require('run' in perms,'denied')
+        return conversations.handle(db,path,data,user,meter,field,emit)
     if path in knowledge.PATHS:
         require('run' in perms,'denied')
         return knowledge.handle(db,path,data,user,meter,field)
@@ -398,7 +402,25 @@ def dispatch(db, path, data, cookie):
 
 
 class Handler(core.BaseHTTPRequestHandler):
+    streaming = False
+
+    def stream_event(self,event):
+        if not self.streaming:
+            self.send_response(200)
+            self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers()
+            self.streaming = True
+        try:
+            self.wfile.write((json.dumps(event)+'\n').encode())
+            self.wfile.flush()
+        except OSError:
+            pass
+
     def send(self, value, mime='application/json', code=200):
+        if self.streaming:
+            return self.stream_event(dict(done=value))
         sid = value.pop('cookie',None) if isinstance(value,dict) else None
         raw = value if isinstance(value,bytes) else json.dumps(value).encode()
         self.send_response(code)
@@ -429,6 +451,8 @@ class Handler(core.BaseHTTPRequestHandler):
                      '/style.css':('style.css','text/css'),'/example.csv':('example.csv','text/csv'),
                      '/sample.csv':('sample.csv','text/csv')}
             files['/admin.js']=('admin.js','text/javascript')
+            files['/chat.js']=('chat.js','text/javascript')
+            files['/chat.css']=('chat.css','text/css')
             if self.path in files:
                 name,mime=files[self.path]
                 return self.send((core.STATIC/name).read_bytes(),mime)
@@ -450,7 +474,7 @@ class Handler(core.BaseHTTPRequestHandler):
             key=data.get('key','')
             require(isinstance(key,str) and len(key)<1000 and key.isascii() and key.isprintable())
             with closing(connect()) as db:
-                exclusive = self.path=='/consult' or self.path in coordination.AI or self.path in ('/probe','/draft','/explain','/chat','/clear','/personal') or (
+                exclusive = self.path in ('/consult','/message','/organize') or self.path in coordination.AI or self.path in ('/probe','/draft','/explain','/chat','/clear','/personal') or (
                     self.path == '/run' and data.get('mode') == 'ai')
                 actor = auth(db,cookie) if exclusive else None
                 with ExitStack() as locks, db:
@@ -464,7 +488,8 @@ class Handler(core.BaseHTTPRequestHandler):
                             for unit in sorted(keys):
                                 if db.execute('SELECT 1 FROM agent_limits WHERE key=?',(unit,)).fetchone():
                                     locks.enter_context(personal.account_lock(('unit',unit)))
-                    result=dispatch(db,self.path,data,cookie)
+                    emit = self.stream_event if self.path=='/message' and data.get('stream') is True else None
+                    result=dispatch(db,self.path,data,cookie,emit)
             if self.path in ('/setup','/provider') and key:
                 core.KEY=key
             self.send(result)

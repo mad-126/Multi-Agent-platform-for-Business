@@ -4,10 +4,20 @@
 <p align="center"><strong>One AI workspace for the company</strong><br>
 Connect models, assign agents and check business decisions against real metrics.</p>
 
-<p align="center">v0.9.0 · Local preview · MIT · English / Русский</p>
+<p align="center">v0.9.1 · Local preview · MIT · English / Русский</p>
 <p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.md">Product vision</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
 
-## In v0.8
+## New in 0.9.1 · AI chat
+
+Compare two models on the same question. Pick excerpts from your knowledge base, open citations, and organize private conversations by project. Streaming is optional. Only the sources and recent context you choose are sent with the prompt.
+
+![YRVAL OS comparing two simulated model answers and displaying their source](docs/chat.png)
+
+## 0.9.0 · Departments and security
+
+Assign department leads, move employees, restrict members to local Ollama and review sign-ins. Set up an authenticator and a recovery key in **Security**. Read the [pilot guide](docs/guide.md) for TLS, data retention and backups. Test with synthetic data before considering a rollout.
+
+## Owner dashboard
 
 Start in **YRVAL Core** for today's brief. Reassign unfinished tasks, then open **Activity** to compare employee and agent usage or set monthly agent limits. **Knowledge** now reads PNG, JPEG and scanned PDF pages locally with Tesseract. Docker includes English and Russian OCR.
 
@@ -20,7 +30,6 @@ The owner can suspend or restore a team member in **Organization** and review th
 
 Open **Knowledge** to add a note or document. Search company policies alongside accepted assignments. Select up to five excerpts for Core or a personal agent. Click a citation to compare the answer with the text.
 
-![Document search and a simulated answer with a source excerpt](docs/knowledge.png)
 
 ## YRVAL Core
 

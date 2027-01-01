@@ -1,5 +1,6 @@
 let demoWeek=0
 const icons={
+ conversations:'M21 11a9 9 0 0 1-13 8l-5 2 1-6a9 9 0 1 1 17-4 M8 10h8M8 14h5',
  structure:'M9 3h6v5H9z M12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
  security:'M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M8 12l3 3 5-6',
  activity:'M2 12h5l3-9 4 18 3-9h5',
