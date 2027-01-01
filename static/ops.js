@@ -1,5 +1,7 @@
 let demoWeek=0
 const icons={
+ structure:'M9 3h6v5H9z M12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
+ security:'M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M8 12l3 3 5-6',
  activity:'M2 12h5l3-9 4 18 3-9h5',
  library:'M3 4h6l3 2 3-2h6v15h-6l-3 2-3-2H3z M12 6v15',
  core:'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',

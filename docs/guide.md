@@ -1,6 +1,16 @@
-# YRVAL OS 0.8-dev · User guide
+# YRVAL OS 0.9.0 · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
+
+## Pilot setup · 0.9.0
+
+- Create the owner locally before inviting anyone. Under **Departments**, choose a parent, move members, assign the Department Head role and select a lead and a shared agent from that department. Changes of role or department end the employee's sessions. Subdepartments do not grant access to one another. Existing assignments and previously received messages stay with the user.
+- **Ollama only** limits requests by members of that department to the built-in Ollama connection. It does not classify documents, control other departments or inspect copied text. The built-in endpoint is loopback in the app's network namespace. A host Ollama server is not automatically reachable from a container.
+- Under **Security**, generate a one-use password reset key and store it offline. Enter the setup secret in an authenticator app and confirm a six-digit code. Use a fresh code each time. Recovery still needs the second factor if enabled. Keep a protected backup of the authenticator. Six unsuccessful attempts per email in ten minutes trigger a wait. Review your sessions and end other sessions here. Owners see up to 100 audit entries.
+- Native HTTPS requires a trusted certificate and private key in YRVAL_CERT and YRVAL_TLS_KEY. Set YRVAL_HOST to the exact allowed hostname with port, then set BIND. Keep the provided Compose mapping on loopback. Do not expose its bootstrap HTTP flag or port publicly.
+- Set YRVAL_BACKUPS to a protected directory to enable daily snapshots. Compose uses its data volume. Maintenance runs at startup and hourly. The newest seven daily files are kept under yrval-daily. Copies contain sensitive data including MFA secrets, without active sessions. Use encrypted storage and keep a separate off-device copy. To verify a restore run `python maintenance.py path/to/snapshot.sqlite new-copy.sqlite`. Stop the service and preserve the original before replacing data/yrval.sqlite.
+- The owner can expire chat turns and audit entries after 30, 90 or 365 days. Default 0 keeps all. This does not expire documents, conversation titles, usage, assignments or existing backups.
+
 
 ## Owner's daily workflow
 
@@ -92,6 +102,6 @@ A KPI question sends up to two source records and the question after confirmatio
 
 ## Limits
 
-Local preview with synthetic data only. Invitations are manual, single-use, email-bound links lasting 48 hours. Test on the same host with separate browser profiles. No email verification, password recovery, production TLS, login throttling, encrypted storage or tenant isolation. SQLite retains history. Do not expose this service to the internet or an office LAN.
+Local preview with synthetic data only. Invitations are manual, single-use, email-bound links lasting 48 hours. Test on the same host with separate browser profiles. No email verification, built-in storage encryption or tenant isolation. SQLite retains history. Do not expose this service to the internet or an office LAN.
 
 Run tests with `python -m unittest -v`.

@@ -20,6 +20,8 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
+ slowdown:tr('Too many attempts. Try again in ten minutes.','Слишком много попыток. Повторите через десять минут.'),
+ cycle:tr('A department cannot report to itself.','Отдел не может подчиняться сам себе.'),
  badfile:tr('Check your PDF, PNG, JPEG, DOCX, XLSX or UTF-8 TXT file.','Проверьте PDF, PNG, JPEG, DOCX, XLSX или TXT в UTF-8.'),
  emptydoc:tr('No text found. Try a clearer scan.','Текст не найден. Попробуйте более чёткий скан.'),
  ocr:tr('OCR failed. Check Tesseract, eng and rus, or try a smaller scan.','Ошибка OCR. Проверьте Tesseract, eng и rus или уменьшите скан.'),
@@ -39,7 +41,7 @@ function failure(e){
  conflict:tr('Conflicting rows for the same metric and period. Nothing was imported.','Конфликт значений за один период. Импорт отменён.'),
  mismatch:tr('Selected agents must match CSV departments.','Выберите агентов из отделов загруженного CSV.'),
  target:tr('A value and target are required.','Нужно значение и цель.'),
- credentials:tr('Check your email and password or sign in again.','Проверьте почту и пароль или войдите заново.'),
+ credentials:tr('Check email, password and verification code. Use a fresh code each time.','Проверьте почту, пароль и код. Для каждого действия нужен новый код.'),
  email:tr('Check the email address.','Проверьте адрес почты.'),
  password:tr('Use 12–256 characters for your password.','Пароль должен содержать 12–256 символов.'),
  ticket:tr('Check your invitation and email. Links expire in 48 hours.','Проверьте приглашение и почту. Ссылка действует 48 часов.'),
@@ -93,9 +95,25 @@ function signin(){
  main.innerHTML='<section id="signin" class="panel">'+heading(token?tr('Accept invitation','Принять приглашение'):tr('Sign in','Войти'))+
  (token?identity():input('email','Email','','email')+input('password',tr('Password','Пароль'),'','password'))+btn('enter',tr('Continue','Продолжить'),true)+
  (token?btn('cancel',tr('Cancel','Отмена')):'')+'</section>'
- if(!token)demoButton($('#signin'))
+ if(!token){
+  $('#enter').insertAdjacentHTML('beforebegin',input('loginOtp',tr('Authenticator code if enabled','Код приложения, если включена 2FA'),'','text',false))
+  $('#signin').insertAdjacentHTML('beforeend',btn('recover',tr('Reset password','Восстановить пароль')))
+  demoButton($('#signin'))
+  on('recover',()=>{
+   $('#signin').innerHTML=heading(tr('Reset password','Сброс пароля'))+input('email','Email')+
+    input('resetKey',tr('One-time reset key','Одноразовый ключ'),'','password')+
+    input('newPass',tr('New password · 12+ characters','Новый пароль · от 12 символов'),'','password')+
+    input('loginOtp',tr('Authenticator code if enabled','Код приложения, если включена 2FA'),'','text',false)+
+    btn('changePass',tr('Change password','Сменить пароль'),true)+btn('backLogin',tr('Back','Назад'))
+   on('backLogin',signin)
+   on('changePass',async()=>{
+    await request('recover',{email:val('email'),password:val('newPass'),recovery:val('resetKey'),otp:val('loginOtp')})
+    signin()
+   })
+  })
+ }
  on('cancel',()=>{token='';render()})
- on('enter',async()=>{await request(token?'join':'login',{...account(),token});token='';await refresh()})
+ on('enter',async()=>{await request(token?'join':'login',{...account(),token,otp:val('loginOtp')});token='';await refresh()})
 }
 function provider(model){
  return '<p>'+esc(S.endpoint)+'</p>'+input('model',tr('Model ID · blank for CSV only','ID модели · оставьте пустым для CSV'),model,'text',false)+
@@ -120,7 +138,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.8</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.0</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -164,6 +182,8 @@ function dashboard(){
  const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет'),library:tr('Knowledge','База знаний')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
  if(S.me.role==='Owner')pages.activity=tr('Activity','Активность')
  pages.gateway='AI Gateway'
+ if(S.me.role==='Owner')pages.structure=tr('Departments','Структура')
+ pages.security=tr('Security','Безопасность')
  if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
  main.innerHTML='<nav>'+Object.entries(pages).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
@@ -174,7 +194,10 @@ function dashboard(){
  on('exit',async()=>{await request('logout',{});location.reload()})
  on('close',()=>{link='';render()})
  const view=$('section')
+ if(S.unit?.lead||S.unit?.agent||S.localOnly)view.insertAdjacentHTML('beforebegin','<small>'+[S.unit.lead,S.unit.agent,S.localOnly?tr('Ollama only','Только Ollama'):''].filter(Boolean).map(esc).join(' · ')+'</small>')
  decorate()
+ if(page==='structure')return structurePage(view)
+ if(page==='security')return securityPage(view).catch(failure)
  if(page==='library')return knowledgePage(view).catch(failure)
  if(page==='core')return corePage(view).catch(failure)
  if(page==='activity')return activityPage(view).catch(failure)

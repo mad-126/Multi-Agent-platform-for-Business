@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import sqlite3
+import ssl
 import time
 from contextlib import ExitStack, closing
 from http.cookies import SimpleCookie
@@ -12,7 +13,9 @@ from http.cookies import SimpleCookie
 import control
 import coordination
 import gateway
+import governance
 import knowledge
+import maintenance
 import operations as ops
 import personal
 import server as core
@@ -70,6 +73,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """
     schema += ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA + control.SCHEMA
+    schema += governance.SCHEMA
     try:
         db.executescript('BEGIN;\n' + schema + '\nCOMMIT;')
     except sqlite3.Error:
@@ -93,6 +97,9 @@ def change_access(db, user, data):
     require(db.execute("SELECT 1 FROM people WHERE email=? AND role!='Owner'",(email,)).fetchone(),'denied')
     sql = 'INSERT OR IGNORE INTO suspended VALUES(?)' if suspend else 'DELETE FROM suspended WHERE email=?'
     if db.execute(sql,(email,)).rowcount:
+        governance.record(db,user['email'],'suspend' if suspend else 'restore',email)
+        if suspend:
+            db.execute('UPDATE units SET lead=NULL WHERE lead=?',(email,))
         db.execute('DELETE FROM sessions WHERE email=?',(email,))
         db.execute('INSERT INTO access_events(actor,target,suspended) VALUES(?,?,?)',
                    (user['email'],email,suspend))
@@ -136,9 +143,12 @@ def dispatch(db, path, data, cookie):
             demo.executescript(ops.SCHEMA)
             return ops.demo(demo,11 if data.get('week')==11 else 12)
     if path == '/state':
-        result = dict(setup=not org, endpoint=DEFAULT_URL, defaultModel=core.MODEL)
+        result = dict(setup=not org)
+        if not org:
+            result.update(endpoint=DEFAULT_URL,defaultModel=core.MODEL)
         if not user:
             return result
+        result.update(endpoint=DEFAULT_URL,defaultModel=core.MODEL)
         email = user['email']
         perms = org['roles'][user['role']]
         result.update(personal=personal.agents(db,email) if 'run' in perms else [],
@@ -150,7 +160,15 @@ def dispatch(db, path, data, cookie):
         allowed = ops.scope(org,user)
         result['agents'] = [a for a in org['agents'] if a['dept'] in allowed]
         result['departments'] = allowed
+        result['localOnly'] = governance.restricted(db,user['dept'])
+        if result['localOnly']:
+            result['providers'] = {'Ollama':gateway.LOCAL}
+            result['routes'] = [r for r in org.get('routes',[]) if r['provider']=='Ollama']
+            result['model'] = ''
+        result['unit'] = next((r for r in governance.structure(db,org) if r['name']==user['dept']),None)
+        result.pop('leadAgents',None)
         if user['role']=='Owner':
+            result['units'] = governance.structure(db,org)
             result['suspended'] = [r[0] for r in db.execute('SELECT email FROM suspended')]
             result['accessEvents'] = [dict(r) for r in db.execute(
                 'SELECT actor,target,suspended,created FROM access_events ORDER BY id DESC LIMIT 50')]
@@ -162,15 +180,26 @@ def dispatch(db, path, data, cookie):
             result['agents'] = [{k:v for k,v in a.items() if k != 'instruction'} for a in result['agents']]
         return result
     if path == '/logout':
+        if user:
+            governance.record(db,user['email'],'logout')
         db.execute('DELETE FROM sessions WHERE token=?',(digest(cookie),))
         return {'cookie':''}
+    if path=='/recover':
+        email = address(data)
+        governance.guard(db,email)
+        db.execute('BEGIN IMMEDIATE')
+        return governance.recover(db,email,data,password)
     if path in ('/setup','/join','/login'):
         email = address(data)
         ticket = None
         if path == '/login':
+            governance.guard(db,email)
             person = db.execute('SELECT * FROM people WHERE email=?',(email,)).fetchone()
             proof = password(data['password'], person['salt'] if person else bytes(16))
             require(person and secrets.compare_digest(proof, person['verifier']), 'credentials')
+            db.execute('BEGIN IMMEDIATE')
+            require(db.execute('SELECT 1 FROM people WHERE email=? AND verifier=?',(email,proof)).fetchone(),'credentials')
+            governance.check_otp(db,email,data)
         else:
             name = field(data,'name')
             if path == '/setup':
@@ -207,11 +236,14 @@ def dispatch(db, path, data, cookie):
         db.execute('DELETE FROM sessions WHERE expires<=?',(now,))
         require(not db.execute('SELECT 1 FROM suspended WHERE email=?',(email,)).fetchone(),'credentials')
         db.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(sid),email,now+43200))
+        governance.verified(db,email,path[1:])
         return dict(cookie=sid,ticket=ticket)
     require(user,'credentials')
     perms = org['roles'][user['role']]
     owner = user['role']=='Owner'
     allowed = ops.scope(org,user)
+    if path in governance.PATHS:
+        return governance.handle(db,path,data,user,digest(cookie),password,field)
     if path == '/access':
         return change_access(db,user,data)
     if path in ('/activity','/agent-limit'):
@@ -229,7 +261,9 @@ def dispatch(db, path, data, cookie):
     if path == '/invite':
         require(data['dept'] in allowed,'denied')
         require('invite' in perms,'denied')
-        return dict(ticket=invite(db,data,org,owner))
+        ticket = invite(db,data,org,owner)
+        governance.record(db,user['email'],'invite',address(data))
+        return dict(ticket=ticket)
     if path == '/revoke':
         require('invite' in perms,'denied')
         db.executemany('DELETE FROM tickets WHERE email=? AND dept=?',[(address(data),d) for d in allowed])
@@ -247,6 +281,9 @@ def dispatch(db, path, data, cookie):
             if old:
                 idx = [x['name'] for x in agents].index(old)
                 require(agents[idx]['dept'] in allowed,'denied')
+                previous = agents[idx]['dept']
+                if org.get('leadAgents',{}).get(previous)==old:
+                    org['leadAgents'][previous] = a['name'] if a['dept']==previous else None
                 if old!=a['name']:
                     db.execute("UPDATE ai_usage SET agent=? WHERE kind='agent' AND agent=?",(a['name'],old))
                     db.execute('UPDATE agent_limits SET key=? WHERE key=?',('team:'+a['name'],'team:'+old))
@@ -270,10 +307,16 @@ def dispatch(db, path, data, cookie):
             require(owner,'denied')
             org['model'] = provider(data)
         db.execute('UPDATE org SET body=?',(json.dumps(org),))
+        governance.record(db,user['email'],path[1:])
         return {}
     if path == '/usage':
         return gateway.stats(db,user,data['days'])
     meter = gateway.Meter(org,user,DEFAULT_URL)
+    if governance.restricted(db,user['dept']):
+        meter.routes = {k:r for k,r in meter.routes.items() if r['provider']=='Ollama'}
+        meter.connections = {'Ollama':(gateway.LOCAL,'')}
+        if path in ('/explain','/draft'):
+            raise ValueError('denied')
 
     if path in knowledge.PATHS:
         require('run' in perms,'denied')
@@ -360,7 +403,8 @@ class Handler(core.BaseHTTPRequestHandler):
         raw = value if isinstance(value,bytes) else json.dumps(value).encode()
         self.send_response(code)
         if sid is not None:
-            self.send_header('Set-Cookie',f'yrval={sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age={43200 if sid else 0}')
+            secure = '; Secure' if isinstance(self.connection,ssl.SSLSocket) else ''
+            self.send_header('Set-Cookie',f'yrval={sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age={43200 if sid else 0}{secure}')
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('Cache-Control','no-store')
@@ -371,7 +415,11 @@ class Handler(core.BaseHTTPRequestHandler):
 
     def serve(self):
         host = self.headers.get('Host')
-        if host not in (f'localhost:{core.PORT}',f'127.0.0.1:{core.PORT}'):
+        tls = isinstance(self.connection,ssl.SSLSocket)
+        hosts = [f'localhost:{core.PORT}',f'127.0.0.1:{core.PORT}']
+        if tls and os.getenv('YRVAL_HOST'):
+            hosts.append(os.environ['YRVAL_HOST'])
+        if host not in hosts:
             return self.send({},code=403)
         data = {}
         if self.command=='GET':
@@ -380,13 +428,16 @@ class Handler(core.BaseHTTPRequestHandler):
                      '/week2.csv':('week2.csv','text/csv'),'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),
                      '/style.css':('style.css','text/css'),'/example.csv':('example.csv','text/csv'),
                      '/sample.csv':('sample.csv','text/csv')}
+            files['/admin.js']=('admin.js','text/javascript')
             if self.path in files:
                 name,mime=files[self.path]
                 return self.send((core.STATIC/name).read_bytes(),mime)
             if self.path!='/state':
                 return self.send({},code=404)
         else:
-            if self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+            if self.path=='/setup' and self.client_address[0]!='127.0.0.1' and os.getenv('YRVAL_LOOPBACK_CONTAINER')!='1':
+                return self.send({},code=403)
+            if self.headers.get('Origin')!=('https://' if tls else 'http://')+host or self.headers.get('Content-Type')!='application/json':
                 return self.send({},code=403)
         try:
             if self.command=='POST':
@@ -429,5 +480,18 @@ class Handler(core.BaseHTTPRequestHandler):
 if __name__=='__main__':
     core.ENDPOINT=DEFAULT_URL
     gateway.connections(DEFAULT_URL)
-    print(f'YRVAL OS http://127.0.0.1:{core.PORT}',flush=True)
-    core.ThreadingHTTPServer((os.getenv('BIND','127.0.0.1'),core.PORT),Handler).serve_forever()
+    bind = os.getenv('BIND','127.0.0.1')
+    cert,keyfile = os.getenv('YRVAL_CERT'),os.getenv('YRVAL_TLS_KEY')
+    if bool(cert)!=bool(keyfile):
+        raise ValueError('Set both YRVAL_CERT and YRVAL_TLS_KEY')
+    if bind not in ('127.0.0.1','localhost') and not cert and os.getenv('YRVAL_LOOPBACK_CONTAINER')!='1':
+        raise ValueError('Network access requires TLS')
+    httpd = core.ThreadingHTTPServer((bind,core.PORT),Handler)
+    if cert:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(cert,keyfile)
+        httpd.socket = ctx.wrap_socket(httpd.socket,server_side=True)
+    maintenance.schedule(DB)
+    print(f"YRVAL OS {'https' if cert else 'http'}://{bind}:{core.PORT}",flush=True)
+    httpd.serve_forever()

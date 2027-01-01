@@ -4,7 +4,7 @@
 <p align="center"><strong>Единое пространство ИИ для компании</strong><br>
 Подключайте модели, назначайте агентов и проверяйте решения по показателям бизнеса.</p>
 
-<p align="center">v0.8-dev · Локальный прототип · MIT · English / Русский</p>
+<p align="center">v0.9.0 · Локальный прототип · MIT · English / Русский</p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.ru.md">Концепция проекта</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
 
 ## Новое в 0.8

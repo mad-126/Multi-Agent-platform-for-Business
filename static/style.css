@@ -22,6 +22,12 @@
 .activityGrid td small{display:inline-block;margin-top:4px}
 
 *{box-sizing:border-box}
+.orgGrid{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+.orgTree,.orgTree ul{list-style:none;padding-inline-start:15px}
+.orgTree li{border-left:2px solid var(--blue);padding:10px 0 6px 16px;overflow-wrap:anywhere}
+.orgTree li+li{margin-top:12px}
+.panel code{overflow-wrap:anywhere}
+@media(max-width:820px){.orgGrid{display:block}}
 .accessRow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0;overflow-wrap:anywhere}
 .accessRow+.accessRow{border-top:1px solid #8796a533}
 :root{--base:#f7f8fb;--paper:#fff;--line:#e1e4ec;--ink:#12141a;--sub:#626b7d;--blue:#245fe4;--soft:#ecf2ff;color-scheme:light}

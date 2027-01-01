@@ -6,9 +6,11 @@ services:
     volumes:
       - history:/app/data
     environment:
-      - AI_MODEL
-      - AI_ENDPOINT
-      - AI_KEY
-      - YRVAL_PROVIDERS
+      YRVAL_LOOPBACK_CONTAINER: "1"
+      YRVAL_BACKUPS: /app/data/snapshots
+      AI_MODEL:
+      AI_ENDPOINT:
+      AI_KEY:
+      YRVAL_PROVIDERS:
 volumes:
   history: {}
