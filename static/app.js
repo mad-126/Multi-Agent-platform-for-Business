@@ -19,6 +19,13 @@ const heading=t=>'<h2>'+esc(t)+'</h2>'
 const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
+ if(e.message==='csv-value'){
+  const names={value:tr('value','значение'),target:tr('target','цель')}
+  const name=names[e.field]||names.value
+  alertBox.textContent=tr('Row '+e.row+', column '+name+': this is not a number. Nothing was imported.','Строка '+e.row+', столбец '+name+': это не число. Импорт отменён.')
+  alertBox.hidden=false
+  return
+ }
  const messages={
  conflict:tr('Conflicting rows for the same metric and period. Nothing was imported.','Конфликт значений за один период. Импорт отменён.'),
  mismatch:tr('Selected agents must match CSV departments.','Выберите агентов из отделов загруженного CSV.'),
@@ -49,7 +56,7 @@ function on(id,fn){
 async function request(path,data){
  const r=await fetch('/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
  const value=await r.json()
- if(!r.ok)throw Error(value.error||'failed')
+ if(!r.ok){const e=Error(value.error||'failed');e.row=value.row;e.field=value.field;throw e}
  return value
 }
 async function refresh(){

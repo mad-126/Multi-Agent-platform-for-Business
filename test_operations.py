@@ -55,6 +55,20 @@ class ReviewTests(unittest.TestCase):
             self.op('/import',dict(w,csv=w['csv'].replace(',43,',',41,')))
         self.assertEqual(len(self.op('/ledger')['events']),4)
 
+    def test_bad_number_names_the_row(self):
+        w=self.week['week1.csv']
+        self.op('/import',w)
+        bad=dict(w,csv=w['csv'].replace(',18,15,',',18x,15,'))
+        with self.assertRaises(ops.Cell) as caught:
+            self.op('/preview',bad)
+        self.assertEqual((caught.exception.line,caught.exception.field),(5,'value'))
+        self.assertNotIn('18x',str(caught.exception))
+        bad=dict(w,csv=w['csv'].replace(',45,48,',',45,4x8,'))
+        with self.assertRaises(ops.Cell) as caught:
+            self.op('/import',bad)
+        self.assertEqual((caught.exception.line,caught.exception.field),(2,'target'))
+        self.assertEqual(len(self.op('/ledger')['events']),4)
+
     def test_department_scope(self):
         w=self.week['week1.csv']
         with self.assertRaisesRegex(ValueError,'denied'):

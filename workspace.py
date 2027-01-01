@@ -292,6 +292,8 @@ class Handler(core.BaseHTTPRequestHandler):
             if self.path in ('/setup','/provider') and key:
                 core.KEY=key
             self.send(result)
+        except core.Cell as e:
+            self.send({'error':'csv-value','row':e.line,'field':e.field},code=400)
         except (ValueError,TypeError,AttributeError,KeyError,sqlite3.IntegrityError,core.csv.Error) as e:
             msg=str(e)
             self.send({'error':msg if re.fullmatch('[a-z]{3,15}',msg) else 'invalid'},code=400)

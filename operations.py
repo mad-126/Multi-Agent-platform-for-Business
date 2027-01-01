@@ -24,6 +24,16 @@ def check(condition, message='invalid'):
         raise ValueError(message)
 
 
+class Cell(ValueError):
+    """A value or target that is not a number, named by its line and field.
+    The cell itself is never carried, so no row of the file can reach a message."""
+
+    def __init__(self, line, field):
+        super().__init__('csv-value')
+        self.line = line
+        self.field = field
+
+
 def scope(org, user):
     return org['departments'] if user['role'] in ('Owner', 'Executive', 'Administrator') else [user['dept']]
 
@@ -60,7 +70,10 @@ def parse(data, allowed):
         check(all(0 < len(item[k]) <= 80 for k in FIELDS[:4]) and item['goal'] in ('up','down'), 'csv')
         day(item['period'])
         for k in ('value', 'target'):
-            item[k] = number(item[k])
+            try:
+                item[k] = number(item[k])
+            except ValueError:
+                raise Cell(reader.line_num, k) from None
         key = json.dumps([item[k] for k in FIELDS[:4]])
         check((key, item['period']) not in seen, 'conflict')
         seen.add((key, item['period']))
