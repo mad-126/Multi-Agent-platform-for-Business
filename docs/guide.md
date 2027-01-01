@@ -1,14 +1,22 @@
-# YRVAL OS 0.6 · User guide
+# YRVAL OS 0.7-dev · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
 
 ## Local setup
 
-Run `python workspace.py` from the repository root or use `docker compose up --build`. Use one method at a time. Open http://127.0.0.1:8765/ and stop the process with Ctrl+C. Compose uses its own persistent volume. The host data directory and the Docker volume are separate.
+Install dependencies in a virtual environment with `python -m pip install -r requirements.txt`. Run `python workspace.py` from the repository root or use `docker compose up --build`. Use one method at a time. Open http://127.0.0.1:8765/ and stop the process with Ctrl+C. Compose uses its own persistent volume. The host data directory and the Docker volume are separate.
 
-Before upgrading, stop v0.2–v0.5 and back up the entire data directory or volume. Keep the same storage and project directory. New tables are created automatically. Accounts and old reports remain available. Historical reports are not converted into dated KPI observations.
+Before upgrading, stop v0.2–v0.6 and back up the entire data directory or volume. Keep the same storage and project directory. New tables are created automatically. Accounts and old reports remain available. Historical reports are not converted into dated KPI observations.
 
 Choose English or Russian. Use the demo for a read-only tour, or complete setup to create an owner with a password of 12–256 characters. For the sample below, include departments named exactly **Sales** and **Support**. Leave the model and invitation blank if not needed.
+
+## Knowledge
+
+1. Sign in with run permission. Choose **Knowledge → Add source**. Try a note named “Support policy” with the text “Respond within 15 minutes”. Search for “respond” locally without a model.
+2. New material is private by default. Owners, administrators, executives and department heads can share within their own department. The owner can read department material and publish company-wide. Other users’ private sources are inaccessible to the owner through the app. Authors can delete their documents. The owner can remove shared documents. SQLite storage is unencrypted.
+3. Import text PDF, DOCX paragraphs and tables, XLSX cached values from visible sheets or UTF-8 TXT. Hidden rows and columns within visible sheets can be included. Formulas are not recalculated. Limits are 5 MiB, 150 PDF pages, 250,000 characters and 3,000 excerpts. The library stores extracted text and titles. Scans require prior OCR. Use trusted files with synthetic content.
+4. Accepted work includes your accepted assignments or all accepted assignments for the owner. Drafts and private conversations are excluded. Search matches words in titles and text locally without embeddings.
+5. Choose 1–5 excerpts (up to 30,000 characters), a personal agent or an owner Core model. Enter a question and check the destination. Instructions, the question and selected text go to the model. Click [1] to inspect the excerpt. The app checks reference numbers. Verify the claims yourself. Answers disappear when you leave the page. AI Gateway accounts for usage.
 
 ## YRVAL Core assignments
 

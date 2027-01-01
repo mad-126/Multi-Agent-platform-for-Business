@@ -20,6 +20,11 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
+ badfile:tr('Use a readable PDF, DOCX, XLSX or UTF-8 TXT file.','Нужен читаемый PDF, DOCX, XLSX или TXT в UTF-8.'),
+ emptydoc:tr('No text found. Scanned pages require OCR first.','Текст не найден. Для сканов сначала нужно распознать текст.'),
+ oversize:tr('Import or selection exceeds the size limit.','Превышен размер файла или выбранных фрагментов.'),
+ libraries:tr('Install requirements.txt and restart YRVAL OS.','Установите зависимости из requirements.txt и перезапустите YRVAL OS.'),
+ picksource:tr('Choose 1–5 excerpts and enter a question.','Выберите 1–5 фрагментов и введите вопрос.'),
  badplan:tr('The model returned an invalid plan. Enter tasks manually or try again.','Неверный формат плана. Введите поручения вручную или повторите запрос.'),
  budget:tr('Monthly spending threshold reached. Contact the owner.','Месячный лимит исчерпан. Обратитесь к владельцу.'),
  running:tr('Wait for your current task to finish.','Дождитесь завершения текущей задачи.'),
@@ -113,7 +118,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.6</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.7</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -154,7 +159,7 @@ function wizard(){
 }
 
 function dashboard(){
- const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет'),library:tr('Knowledge','База знаний')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
  pages.gateway='AI Gateway'
  if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
@@ -167,6 +172,7 @@ function dashboard(){
  on('close',()=>{link='';render()})
  const view=$('section')
  decorate()
+ if(page==='library')return knowledgePage(view).catch(failure)
  if(page==='core')return corePage(view).catch(failure)
  if(page==='desk')return personalPage(view)
  if(page==='gateway')return gatewayPage(view)

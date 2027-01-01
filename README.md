@@ -4,8 +4,14 @@
 <p align="center"><strong>One AI workspace for the company</strong><br>
 Connect models, assign agents and check business decisions against real metrics.</p>
 
-<p align="center">v0.6 · Local preview · MIT · English / Русский</p>
+<p align="center">v0.7-dev · Local preview · MIT · English / Русский</p>
 <p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.md">Product vision</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
+
+## Corporate memory
+
+Open **Knowledge** to add a note or document. Search company policies alongside accepted assignments. Select up to five excerpts for Core or a personal agent. Click a citation to compare the answer with the text.
+
+![Document search and a simulated answer with a source excerpt](docs/knowledge.png)
 
 ## YRVAL Core
 
@@ -19,7 +25,6 @@ Try it with sample data. Open **YRVAL Core**, select yourself and write a task m
 
 Create a planning agent, choose a model and give it instructions. Optionally include the last three exchanges with your next question. The owner can set monthly spending thresholds per account and see usage without reading conversations.
 
-![Personal workspace with a simulated conversation](docs/workspace.png)
 
 ## AI Gateway
 
@@ -41,9 +46,10 @@ YRVAL keeps the target that was in force when you made the decision. A change in
 
 ## Explore the preview
 
-Use Python 3.13 with SQLite and scrypt support. No third-party Python packages are required.
+Use Python 3.12 or 3.13 with SQLite and scrypt. Run these commands in an activated virtual environment.
 
 ```sh
+python -m pip install -r requirements.txt
 python workspace.py
 ```
 

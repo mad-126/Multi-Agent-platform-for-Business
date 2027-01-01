@@ -1,5 +1,6 @@
 let demoWeek=0
 const icons={
+ library:'M3 4h6l3 2 3-2h6v15h-6l-3 2-3-2H3z M12 6v15',
  core:'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
  home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  decisions:'M21 12a9 9 0 1 1-9-9 M8 12l4 4 9-11',

@@ -14,6 +14,7 @@ import server as core
 import gateway
 import personal
 import coordination
+import knowledge
 from contextlib import nullcontext
 import operations as ops
 
@@ -64,7 +65,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, email TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """)
-    db.executescript(ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA)
+    db.executescript(ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA)
     return db
 
 
@@ -231,6 +232,9 @@ def dispatch(db, path, data, cookie):
         return gateway.stats(db,user,data['days'])
     meter = gateway.Meter(org,user,DEFAULT_URL)
 
+    if path in knowledge.PATHS:
+        require('run' in perms,'denied')
+        return knowledge.handle(db,path,data,user,meter,field)
     if path in coordination.PATHS:
         return coordination.handle(db,path,data,org,user,meter,field)
     if path in ('/personal','/thread','/clear','/chat'):
@@ -324,7 +328,7 @@ class Handler(core.BaseHTTPRequestHandler):
             return self.send({},code=403)
         data = {}
         if self.command=='GET':
-            files = {'/core.js':('core.js','text/javascript'),'/mark.svg':('mark.svg','image/svg+xml'),'/ops.js':('ops.js','text/javascript'),
+            files = {'/knowledge.js':('knowledge.js','text/javascript'),'/core.js':('core.js','text/javascript'),'/mark.svg':('mark.svg','image/svg+xml'),'/ops.js':('ops.js','text/javascript'),
                      '/operations.css':('operations.css','text/css'),'/week1.csv':('week1.csv','text/csv'),
                      '/week2.csv':('week2.csv','text/csv'),'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),
                      '/style.css':('style.css','text/css'),'/example.csv':('example.csv','text/csv'),
@@ -340,7 +344,7 @@ class Handler(core.BaseHTTPRequestHandler):
         try:
             if self.command=='POST':
                 size=int(self.headers.get('Content-Length',0))
-                require(0<size<=210000)
+                require(0<size<=(7000000 if self.path=="/upload" else 210000))
                 data=json.loads(self.rfile.read(size))
                 require(isinstance(data,dict))
             cookies=SimpleCookie(self.headers.get('Cookie',''))
@@ -348,7 +352,7 @@ class Handler(core.BaseHTTPRequestHandler):
             key=data.get('key','')
             require(isinstance(key,str) and len(key)<1000 and key.isascii() and key.isprintable())
             with closing(connect()) as db:
-                exclusive = self.path in coordination.AI or self.path in ('/probe','/draft','/explain','/chat','/clear','/personal') or (
+                exclusive = self.path=='/consult' or self.path in coordination.AI or self.path in ('/probe','/draft','/explain','/chat','/clear','/personal') or (
                     self.path == '/run' and data.get('mode') == 'ai')
                 actor = auth(db,cookie) if exclusive else None
                 with personal.account_lock(actor['email']) if actor else nullcontext(), db:
