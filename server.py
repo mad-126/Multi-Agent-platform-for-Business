@@ -8,9 +8,9 @@ import sqlite3
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler as BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer as ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
 ROOT = Path(__file__).parent.resolve()
 STATIC = ROOT / 'static'

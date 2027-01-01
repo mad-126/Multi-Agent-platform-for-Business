@@ -1,11 +1,10 @@
-import unittest
-from unittest.mock import patch
-from contextlib import closing
 import sqlite3
+import unittest
+from contextlib import closing
+from unittest.mock import patch
 
 import operations as ops
 import server
-import workspace
 
 
 class ReviewTests(unittest.TestCase):

@@ -1,10 +1,10 @@
 """Company model catalogue and per-call accounting. No request bodies in the ledger."""
-import math
 import json
+import math
 import os
 import re
-from urllib.parse import urlsplit
 import threading
+from urllib.parse import urlsplit
 
 import server
 

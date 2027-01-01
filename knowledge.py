@@ -2,11 +2,11 @@
 import base64
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 import personal
 from extract import MAX_BYTES

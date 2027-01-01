@@ -1,0 +1,21 @@
+[tool.ruff]
+target-version = "py313"
+extend-exclude = [".venv", "data"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+python_files = ["test_*.py"]
+norecursedirs = [".venv", "data", ".git"]
+addopts = "-q --strict-markers --durations=5"
+
+[tool.coverage.run]
+source = ["."]
+omit = ["test_*.py", ".venv/*", "data/*", "tools/*"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

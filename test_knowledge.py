@@ -110,7 +110,7 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_pdf(self):
         from pypdf import PdfWriter
-        from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
         writer = PdfWriter()
         page = writer.add_blank_page(500,500)
         font = DictionaryObject({NameObject('/Type'):NameObject('/Font'),

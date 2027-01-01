@@ -6,17 +6,15 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from http.cookies import SimpleCookie
-from urllib.parse import urlparse
 
-import server as core
-import gateway
-import personal
 import coordination
+import gateway
 import knowledge
-from contextlib import nullcontext
 import operations as ops
+import personal
+import server as core
 
 DB = core.DB.parent / 'yrval.sqlite'
 ROLES = {'Owner': ['run', 'manage', 'invite', 'settings'],
