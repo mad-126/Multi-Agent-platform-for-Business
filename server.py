@@ -102,7 +102,7 @@ def read_stream(res,emit,usage):
     return answer
 
 
-def ask(role, payload, model=None, lang='ru', *, endpoint=None, key=None, usage=None, stream=None):
+def ask(role, payload, model=None, lang='ru', *, endpoint=None, key=None, usage=None, stream=None, schema=None):
     key = KEY if key is None else key
     headers = {'Content-Type': 'application/json'}
     if key:
@@ -113,6 +113,9 @@ def ask(role, payload, model=None, lang='ru', *, endpoint=None, key=None, usage=
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]}
     if stream:
         body.update(stream=True,stream_options={'include_usage':True})
+    if schema:
+        body.update(temperature=0,response_format={'type':'json_schema','json_schema':{
+            'name':'core_response','strict':True,'schema':schema}})
     req = urllib.request.Request(endpoint or ENDPOINT, json.dumps(body).encode(), headers)
     with urllib.request.build_opener(NoRedirect).open(req, timeout=60) as res:
         if stream and res.headers.get_content_type()=='text/event-stream':

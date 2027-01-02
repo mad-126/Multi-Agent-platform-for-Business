@@ -483,6 +483,8 @@ class Handler(core.BaseHTTPRequestHandler):
                         if self.path not in ('/personal','/clear','/chat','/assist') and not (
                                 self.path=='/consult' and data.get('agent') is not None):
                             keys = {'core'}
+                            if self.path=='/department-draft':
+                                keys = {'team:'+field(data['packet'],'agent',60)}
                             if self.path=='/run':
                                 keys.update('team:'+name for name in data['team'])
                             for unit in sorted(keys):

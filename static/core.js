@@ -62,8 +62,75 @@ async function activityPage(view,days=1){
  }))
 }
 
+function coreFacts(facts){
+ return facts.length?'<ul class="coreFacts">'+facts.map(f=>'<li>'+esc('#'+f.id+' · '+f.period+' · '+f.branch+' · '+f.metric+' '+f.value+' '+f.unit+
+  tr(' / target ',' / цель ')+f.target+' · '+f.source+' : '+f.line)+'</li>').join('')+'</ul>':''
+}
+function agentWork(t,editable){
+ if(t.draft){
+  return '<details class="corePacket"><summary>'+tr('Draft for review','Черновик для проверки')+' · '+esc(t.draft.agent)+'</summary>'+
+   '<p>'+esc(t.draft.text)+'</p>'+coreFacts(t.draft.facts)+(editable?btn('useDraft'+t.id,tr('Copy to result','Вставить в результат')):'')+'</details>'
+ }
+ const p=t.packet
+ if(!p)return ''
+ if(p.error)return '<small>'+esc(p.agent)+' · '+(p.error==='localonly'?tr('Requires Ollama','Нужна Ollama'):tr('Model unavailable','Модель недоступна'))+'</small>'
+ return '<div class="corePacket">'+check('dispatch'+t.id,tr('Prepare draft with ','Подготовить черновик · ')+p.agent+' → '+p.route.name,true)+
+  '<details><summary>'+tr('Review input','Проверить данные')+'</summary><small>'+esc(destination(p.route))+'</small>'+
+  '<p>'+esc(p.instruction)+'</p>'+coreFacts(p.facts)+'</details>'+
+  (p.facts.length?check('facts'+t.id,tr('Include department metrics','Добавить показатели отдела')+' ('+p.facts.length+')',false):'')+'</div>'
+}
+
+function missionReport(list,state,summary){
+ const accepted=list.filter(t=>t.state==='accepted'),pending=list.filter(t=>t.state!=='accepted')
+ const lines=[list[0].goal,tr('Deadline','Срок')+': '+list[0].due+' UTC','',
+  tr('Accepted evidence','Принятые результаты')+' · '+accepted.length+' / '+list.length]
+ for(const t of accepted)lines.push('#'+t.id+' · '+t.dept+' · '+t.name+'\n'+t.task+'\n'+t.result+'\n')
+ if(pending.length){
+  lines.push(tr('Evidence still needed','Каких данных не хватает'))
+  for(const t of pending)lines.push('#'+t.id+' · '+t.dept+' · '+t.name+' · '+state[t.state]+
+   (t.late?tr(' · overdue',' · просрочено'):'')+'\n'+t.task)
+ }
+ lines.push('',pending.length?tr('Next: review submissions and follow up on open tasks.','Далее: проверьте сданную работу и уточните сроки открытых задач.'):
+  tr('Next: measure business impact against the baseline.','Далее: сравните фактический эффект с исходными показателями.'))
+ if(summary)lines.push('',tr('AI analysis · verify against the results','Анализ ИИ · сверьте с результатами')+' · '+summary.route,summary.text)
+ return lines.join('\n')
+}
+
+function missionTools(mid,list,summary,hasModel){
+ const runnable=list.filter(t=>t.packet&&!t.packet.error)
+ return '<div class="coreActions">'+(runnable.length?btn('dispatchTeam'+mid,tr('Run selected agents','Запустить выбранных агентов'),true):'')+
+  (hasModel&&list.some(t=>t.state==='accepted')?btn('brief'+mid,tr('Analyze with Core','Анализ с Core')):'')+
+  btn('export'+mid,tr('Download report','Скачать отчёт'))+'</div>'+
+  '<div role="status" id="progress'+mid+'"></div>'+
+  '<details class="coreDigest" id="digest'+mid+'" '+(summary?'open':'')+'><summary>'+
+  tr('Executive report','Управленческий отчёт')+(summary?' · '+esc(summary.created)+' UTC':'')+'</summary>'+
+  '<div class="coreBrief" id="summary'+mid+'"></div></details>'
+}
+
+async function runDepartmentAgents(mid,list){
+ const chosen=list.filter(t=>$('#dispatch'+t.id)?.checked).map(t=>({
+  id:t.id,revision:t.revision,packet:t.packet,approved:true,includeFacts:!!$('#facts'+t.id)?.checked,lang:answerLang()}))
+ if(!chosen.length)throw Error('invalid')
+ if(!confirm(tr('Send each agent its instructions, shared goal, due date, own task, feedback and selected metrics? Each call may be billed. Drafts require human review.',
+  'Передать каждому агенту его инструкции, общую цель, срок, своё задание, замечания и выбранные показатели? Каждый запрос может быть платным. Черновики потребуют проверки.')+
+  '\n\n'+chosen.map(d=>'#'+d.id+' '+d.packet.agent+' → '+destination(d.packet.route)+' · KPI '+(d.includeFacts?d.packet.facts.length:0)).join('\n')))return
+ const errors=[]
+ for(const [i,d] of chosen.entries()){
+  $('#progress'+mid).textContent=(i+1)+' / '+chosen.length+' · '+d.packet.agent
+  try{await request('department-draft',d)}catch(e){
+   errors.push({id:d.id,error:e})
+   if(['credentials','budget','running'].includes(e.message))break
+  }
+ }
+ await refresh()
+ if(errors.length){
+  failure(errors[0].error)
+  alertBox.textContent+=' · '+errors.map(d=>'#'+d.id).join(', ')
+ }
+}
+
 async function corePage(view){
- const {items,team,transfers}=await request('missions',{})
+ const {items,team,transfers,reports}=await request('missions',{})
  if(!view.isConnected)return
  const owner=S.me.role==='Owner'
  const routes=catalog().filter(r=>Object.hasOwn(S.providers,r.provider))
@@ -84,9 +151,9 @@ async function corePage(view){
   (S.totals.calls>S.totals.priced?' ('+(S.totals.calls-S.totals.priced)+tr(' unpriced',' без оценки')+')':'')+'</p>':''
  const controls=btn('reloadCore',tr('Refresh','Обновить'))+(owner?btn('newGoal',tr('+ New goal','+ Новая цель'),true):'')
  view.innerHTML='<div class="tools">'+controls+'</div><div class="metrics">'+counts.map(([label,n],i)=>
-  '<div class="metric coreCount c'+i+'">'+label+'<b>'+n+'</b></div>').join('')+'</div><div id="createGoal"></div>'+
+  '<div class="metric coreCount c'+i+'">'+label+'<b>'+n+'</b></div>').join('')+'</div>'+
   (owner&&routes.length?'<div class="coreModel">'+select('coreRoute',tr('Core model','Модель Core'),routes.map(r=>r.name))+'</div>':'')+
-  usage+(owner?'<div id="daily"></div>':'')+'<div id="missions"></div>'
+  '<div id="createGoal"></div>'+usage+(owner?'<div id="daily"></div>':'')+'<div id="missions"></div>'
  if(owner){
   const report=await request('activity',{days:1})
   if(!view.isConnected)return
@@ -102,22 +169,45 @@ async function corePage(view){
  function newGoal(){
   const ref=crypto.randomUUID()
   const box=$('#createGoal')
-  box.innerHTML=panel(heading(tr('Delegate a goal','Поставить цель'))+
+  box.innerHTML=panel('<div class="coreIntro"><small>YRVAL CORE　/　2.0</small>'+heading(tr('Turn a goal into a plan','От цели к плану'))+'</div>'+
    input('coreGoal',tr('Shared goal · visible to every participant','Общая цель · видна всем участникам'))+
    input('coreDue',tr('Due date · UTC','Срок · UTC'),'','date')+
-   '<p>'+tr('Choose up to 12 participants. Each sees only their own task.','Выберите до 12 участников. Каждый увидит только своё поручение.')+'</p>'+
+   '<div class="coreActions">'+btn('suggestLocal',tr('Match locally','Подобрать локально'))+
+   (routes.length?btn('suggestAI',tr('Plan with Core','Составить план с Core'),true):'')+'</div>'+
+   '<p>'+tr('Review the plan before assigning. The shared goal is visible to everyone on this mission.','Проверьте план перед назначением. Все участники увидят общую цель.')+'</p>'+
+   '<div id="rationale" role="status"></div><details id="manualTeam"><summary>'+tr('Edit team · up to 12 people','Выбрать команду · до 12 человек')+'</summary>'+
    '<div class="coreTeam">'+team.map((p,i)=>check('who'+i,p.name+' · '+p.dept+' · '+p.email,false)).join('')+'</div>'+
-   (routes.length?btn('planGoal',tr('Draft tasks with Core','Предложить поручения с Core')):'')+
+   (routes.length?btn('planGoal',tr('Draft for selected people','Задания выбранным сотрудникам')):'')+'</details>'+
    '<div id="instructions"></div>'+row(btn('assignGoal',tr('Confirm & assign','Подтвердить и назначить'),true)+btn('cancelGoal',tr('Cancel','Отмена'))))
   const selected=()=>team.map((p,i)=>({...p,i})).filter(p=>$('#who'+p.i).checked)
   function fields(){
    const list=selected()
    $('#instructions').innerHTML=list.map(p=>area('part'+p.i,p.name+' · '+p.dept,val('part'+p.i))).join('')
   }
-  team.forEach((_,i)=>$('#who'+i).onchange=fields)
+  let baseline=''
+  const goalKey=()=>JSON.stringify([val('coreGoal').trim(),val('coreDue')])
+  team.forEach((_,i)=>$('#who'+i).onchange=()=>{fields();$('#rationale').innerHTML=''})
+  async function recommend(mode){
+   const goal=val('coreGoal').trim(),due=val('coreDue'),route=pick(),key=goalKey()
+   if(!goal||!due)throw Error('invalid')
+   if(selected().some(p=>val('part'+p.i))&&!confirm(tr('Replace this draft plan?','Заменить текущий план?')))return
+   if(mode==='ai'&&!approve(route,tr('Send the goal, due date and department names','Передать цель, срок и названия отделов')))return
+   const result=await request('recommend',{goal,due,lang:answerLang(),mode,...(mode==='ai'?{route,model:route.name,approved:true}:{})})
+   if(key!==goalKey()||result.rows.some(r=>!team.some(p=>p.email===r.actor&&p.dept===r.dept)))throw Error('changed')
+   baseline=key
+   team.forEach((p,i)=>$('#who'+i).checked=result.rows.some(r=>r.actor===p.email))
+   fields()
+   result.rows.forEach(r=>$('#part'+team.findIndex(p=>p.email===r.actor)).value=r.task)
+   $('#rationale').innerHTML=(mode==='local'&&!result.rows.some(r=>r.matched)?'<p>'+tr('No exact match. Check these fallback departments.','Совпадений нет. Проверьте запасные варианты отделов.')+'</p>':'')+
+    '<div class="corePicks">'+result.rows.map(r=>'<div><b>'+esc(r.dept)+'</b><br>'+esc(r.actor)+'<br><small>'+
+    (r.lead?tr('Department lead','Руководитель'):tr('By workload','По нагрузке'))+' · '+tr('Open: ','Открыто: ')+r.load+
+    (r.agent?' · '+esc(r.agent):'')+'</small></div>').join('')+'</div>'
+  }
+  on('suggestLocal',()=>recommend('local'))
+  on('suggestAI',()=>recommend('ai'))
   on('cancelGoal',()=>{box.innerHTML=''})
   function form(){
-   const rows=selected().map(p=>({actor:p.email,task:val('part'+p.i).trim()}))
+   const rows=selected().map(p=>({actor:p.email,dept:p.dept,task:val('part'+p.i).trim()}))
    const goal=val('coreGoal').trim(),due=val('coreDue')
    if(!goal||!due||!rows.length||rows.length>12)throw Error()
    return {goal,due,rows,ref,approved:true}
@@ -127,11 +217,13 @@ async function corePage(view){
    if(!approve(route,tr('Send goal, deadline and departments to replace drafts','Отправить цель, срок и отделы для замены черновиков')))return
    const response=await request('plan',{...data,rows:data.rows.map(({actor})=>({actor})),model:route.name,route,lang:answerLang()})
    if(JSON.stringify(data)!==JSON.stringify(form()))throw Error('changed')
+   baseline=goalKey()
    selected().forEach((p,j)=>$('#part'+p.i).value=response.proposals[j])
   })
   on('assignGoal',async()=>{
    const data=form()
    if(data.rows.some(r=>!r.task))throw Error()
+   if(baseline&&baseline!==goalKey()&&!confirm(tr('Goal or deadline changed. Assign these tasks anyway?','Цель или срок изменились. Подтвердить прежние задания?')))return
    await request('assign',data)
    await refresh()
   })
@@ -158,7 +250,7 @@ async function corePage(view){
    (x.result?'<details><summary>'+tr('Previous submission','Прошлая сдача')+'</summary><p class="coreResult">'+esc(x.result)+'</p><p>'+esc(x.feedback)+'</p></details>':'')).join(''):''
   return '<article class="coreItem"><div class="coreLine"><b>#'+id+' · '+esc(t.name)+' · '+esc(t.dept)+'</b><span class="stage '+t.state+'">'+state[t.state]+'</span></div>'+
    '<p>'+esc(t.task)+'</p>'+(t.feedback?'<p class="coreNote">'+esc(t.feedback)+'</p>':'')+
-   (t.result&&!editable?'<p class="coreResult">'+esc(t.result)+'</p>':'')+actions+move+log+'</article>'
+   (t.result&&!editable?'<p class="coreResult">'+esc(t.result)+'</p>':'')+agentWork(t,editable)+actions+move+log+'</article>'
  }
  for(const [mid,list] of groups){
   const first=list[0],done=list.filter(t=>t.state==='accepted').length
@@ -166,16 +258,32 @@ async function corePage(view){
   block.className='panel mission'
   block.innerHTML='<div class="coreLine"><small>'+tr('GOAL','ЦЕЛЬ')+' '+mid+'  ·  '+done+' / '+list.length+' '+tr('accepted','принято')+'</small><small class="'+(list.some(t=>t.late)?'late':'')+'">'+tr('Due ','До ')+esc(first.due)+'</small></div>'+
    heading(first.goal)+'<progress max="'+list.length+'" value="'+done+'"></progress>'+
-   list.map(card).join('')+(owner&&routes.length?btn('brief'+mid,tr('Generate executive brief','Составить сводку'))+'<div class="coreBrief" id="summary'+mid+'"></div>':'')
+   list.map(card).join('')+(owner?missionTools(mid,list,reports[mid],routes.length):'')
   $('#missions').append(block)
+  const updateReport=()=>{$('#summary'+mid).textContent=missionReport(list,state,reports[mid])}
+  if(owner)updateReport()
+  on('dispatchTeam'+mid,()=>runDepartmentAgents(mid,list))
+  on('export'+mid,()=>{
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(new Blob([missionReport(list,state,reports[mid])],{type:'text/plain;charset=utf-8'}))
+   link.download='YRVAL-Core-'+mid+'.txt'
+   link.click()
+   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  })
   on('brief'+mid,async()=>{
    const route=pick()
-   if(!approve(route,tr('Send this goal, tasks, statuses, feedback and results','Отправить цель, поручения, статусы, замечания и результаты')))return
+   if(!approve(route,tr('Send the goal and accepted results with department names and task IDs','Передать цель и принятые результаты с отделами и номерами поручений')))return
    const res=await request('brief',{mission:mid,versions:list.map(t=>[t.id,t.revision]),model:route.name,route,approved:true,lang:answerLang()})
-   $('#summary'+mid).textContent=res.text
+   reports[mid]={text:res.text,route:route.name}
+   updateReport()
+   $('#digest'+mid).open=true
+   $('#digest'+mid+' summary').textContent=tr('Executive report · updated','Управленческий отчёт · обновлён')
   })
   for(const t of list){
    const id=t.id,revision=t.revision
+   on('useDraft'+id,()=>{
+    if(!val('result'+id)||confirm(tr('Replace your current text?','Заменить текущий текст?')))$('#result'+id).value=t.draft.text
+   })
    on('move'+id,async()=>{
     const actor=val('to'+id)
     if(!confirm(t.actor+' → '+actor+'\n'+tr('Share the goal and task? Only the owner retains the previous submission.',

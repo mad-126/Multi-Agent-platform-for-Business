@@ -1,4 +1,4 @@
-# YRVAL OS 0.9.1 · User guide
+# YRVAL OS 0.9.2 · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
 
@@ -57,11 +57,12 @@ Choose English or Russian. Use the demo for a read-only tour, or complete setup 
 
 ## YRVAL Core assignments
 
-1. As owner open **YRVAL Core**. Enter a shared goal, a deadline and up to 12 participants with run permission. All participants see the goal. Keep restricted details in individual tasks.
-2. Write the tasks or request a plan. The model receives the goal, the date and department labels. Review the proposal before assigning. If the response is malformed, enter the plan manually.
-3. Employees open **My tasks** and start work. An optional personal agent receives its instructions, goal, deadline, task and feedback. Chat history stays out of the request. Drafts remain private until submission. Refreshing discards unsaved drafts and generated briefs.
-4. The owner selects **Refresh** to review results, accepts or returns each with feedback. Tasks become overdue the day after the deadline in UTC until accepted. Refresh to see updates from other accounts.
-5. On request the briefing model receives the goal, deadline, task IDs, departments, task descriptions, statuses, results and feedback. It cannot execute tasks. Check claims against task IDs and measure business outcomes separately. AI Gateway accounts for each request against its initiator.
+1. Configure models in **AI Gateway**. Assign department leads and agents in **Departments**. Each agent needs an available route. A local plan and text report work without a model.
+2. Under **YRVAL Core**, enter a shared goal and UTC deadline. **Plan with Core** sends the goal, date and eligible department names. Use Ollama if any participating unit is local-only. **Match locally** compares five-character word prefixes in the goal and department or agent names. With no matches it suggests up to three fallback departments.
+3. Core proposes one active participant per department. A designated lead has priority, then open task counts are used, with the owner as fallback. Adjust people and tasks before confirming. Nothing is assigned until approval. All participants see the goal. Only the owner and each assignee see that assignee's task. Up to 12 participants.
+4. Review instructions and destinations before running selected agents. Each receives the goal, deadline, its own task and feedback. Explicitly opt in to include up to six recent metrics from that department. Calls run sequentially under owner and shared agent limits. Completed drafts survive partial failures. Stale results are discarded.
+5. In **My tasks**, review the department draft, copy it to the result, edit and submit. The owner accepts or requests changes. Refreshing discards unsaved edits. Department drafts are visible to the assignee and owner. No personal conversations are included.
+6. **Download report** exports the current view as TXT. Refresh for current status. After the first acceptance, **Analyze with Core** sends the goal and accepted evidence with task IDs and departments. Quotes must match a source sentence or the full result. Verify AI questions. Changes to tasks hide outdated analysis. Acceptance alone does not establish business impact.
 
 ## Personal agents and spending
 

@@ -4,8 +4,12 @@
 <p align="center"><strong>One AI workspace for the company</strong><br>
 Connect models, assign agents and check business decisions against real metrics.</p>
 
-<p align="center">v0.9.1 · Local preview · MIT · English / Русский</p>
+<p align="center">v0.9.2 · Local preview · MIT · English / Русский</p>
 <p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.md">Product vision</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
+
+## YRVAL Core 2.0
+
+Enter a goal, review the suggested team and confirm assignments. Department agents prepare drafts for employees. The owner's report separates accepted evidence, unresolved tasks and questions to verify. [Walk through a mission](docs/guide.md#yrval-core-assignments).
 
 ## New in 0.9.1 · AI chat
 

@@ -119,6 +119,16 @@ class Meter:
         ok = False
         try:
             options = {'stream':self.stream} if getattr(self,'stream',None) else {}
+            if kind in ('core-routing','core-brief') and r['provider']=='Ollama':
+                if kind=='core-routing':
+                    props = {'department':dict(type='string',enum=payload['departments']),
+                             'task':dict(type='string',minLength=1,maxLength=1000)}
+                else:
+                    props = {'id':dict(type='integer',enum=[a['id'] for a in payload['accepted']]),
+                             'quote':dict(type='string'),'question':dict(type='string')}
+                options['schema'] = dict(type='array',minItems=1,maxItems=min(12,len(
+                    payload.get('departments',payload.get('accepted')))),items=dict(type='object',
+                    properties=props,required=list(props),additionalProperties=False))
             answer = server.ask(role, payload, r['model'], lang,
                                 endpoint=endpoint, key=key, usage=usage,**options)
             ok = True

@@ -20,6 +20,9 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
+ uncited:tr('No exact source quote returned. The local report is still available.','Модель не вернула точную цитату. Локальный отчёт доступен.'),
+ noevidence:tr('Accept at least one result before AI analysis.','Для анализа ИИ примите хотя бы один результат.'),
+ localonly:tr('This plan includes a local-only department. Select an Ollama model.','В плане есть отдел с локальной обработкой. Выберите Ollama.'),
  slowdown:tr('Too many attempts. Try again in ten minutes.','Слишком много попыток. Повторите через десять минут.'),
  cycle:tr('A department cannot report to itself.','Отдел не может подчиняться сам себе.'),
  badfile:tr('Check your PDF, PNG, JPEG, DOCX, XLSX or UTF-8 TXT file.','Проверьте PDF, PNG, JPEG, DOCX, XLSX или TXT в UTF-8.'),
@@ -29,7 +32,7 @@ function failure(e){
  oversize:tr('Import or selection exceeds the size limit.','Превышен размер файла или выбранных фрагментов.'),
  libraries:tr('Install requirements.txt and restart YRVAL OS.','Установите зависимости из requirements.txt и перезапустите YRVAL OS.'),
  picksource:tr('Choose 1–5 excerpts and enter a question.','Выберите 1–5 фрагментов и введите вопрос.'),
- badplan:tr('The model returned an invalid plan. Enter tasks manually or try again.','Неверный формат плана. Введите поручения вручную или повторите запрос.'),
+ badplan:tr('Invalid plan. Use Match locally or edit the team manually.','Некорректный план. Нажмите «Подобрать локально» или выберите команду вручную.'),
  budget:tr('Monthly spending threshold reached. Contact the owner.','Месячный лимит исчерпан. Обратитесь к владельцу.'),
  running:tr('Wait for your current task to finish.','Дождитесь завершения текущей задачи.'),
  unpriced:tr('Select a model with both rates set.','Выберите модель с обоими тарифами.'),
@@ -138,7 +141,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.1</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.2</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})

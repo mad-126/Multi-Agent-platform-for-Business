@@ -129,6 +129,9 @@ class CoordinationTests(unittest.TestCase):
             self.call('/assist',assist,self.staff)
             self.assertNotIn('payroll',str(ask.call_args))
             self.assertFalse(self.items(self.owner)[0]['result'])
+            self.call('/advance',dict(id=2,revision=0,action='review',result='Confirmed'),self.owner)
+            self.call('/advance',dict(id=2,revision=1,action='accepted'),self.owner)
+            brief['versions']=[[1,0],[2,2]]
             self.call('/brief',brief,self.owner)
             self.assertNotIn('Private',str(ask.call_args))
             self.assertNotIn('@',str(ask.call_args))

@@ -22,6 +22,17 @@
 .activityGrid td small{display:inline-block;margin-top:4px}
 
 *{box-sizing:border-box}
+.coreIntro small{font-weight:700;letter-spacing:.1em;color:var(--blue)}
+.coreIntro h2{margin:8px 0 18px}
+.coreActions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.corePicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px;margin:16px 0}
+.corePicks>div,.corePacket,.coreDigest{background:var(--soft);border-radius:14px;padding:14px 18px;line-height:1.55;overflow-wrap:anywhere}
+.corePacket,.coreDigest{margin:12px 0}
+.corePacket label{margin:4px 0}
+.corePacket input[type=checkbox]{width:auto}
+.coreFacts{padding-left:18px;font-size:13px}
+.coreDigest summary,#manualTeam summary{color:var(--blue);font-weight:600;cursor:pointer}
+.coreDigest .coreBrief{padding:0;margin-bottom:0}
 .orgGrid{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
 .orgTree,.orgTree ul{list-style:none;padding-inline-start:15px}
 .orgTree li{border-left:2px solid var(--blue);padding:10px 0 6px 16px;overflow-wrap:anywhere}
