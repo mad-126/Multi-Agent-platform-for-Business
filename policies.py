@@ -59,7 +59,7 @@ def allowed(db,dept,email,routes):
 
 
 def check_department(db,dept,route):
-    if not route or not allowed(db,dept,None,{route['name']:route}):
+    if not route or not isinstance(route,dict) or not route.get('name') or not allowed(db,dept,None,{route['name']:route}):
         raise ValueError('localonly' if governance.restricted(db,dept) else 'denied')
 
 

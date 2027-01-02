@@ -1,6 +1,13 @@
-# YRVAL OS 0.9.3 · User guide
+# YRVAL OS 0.9.4 · User guide
 
 [Русский](guide.ru.md) · [Home](../README.md)
+
+## Business Pilot · v0.9.4
+
+- **Core 2.1** shows daily and seven-day summaries, open work, and the latest missed targets. Repeat a goal as a draft, send reminders and compare the next measurement with the original target.
+- **Agent Hub** offers eight editable templates. Owners can issue a personal copy without gaining access to its chats.
+- **AI Gateway** combines account and department model permissions, monthly thresholds and provider totals. Chat can try a second approved model after failure. Mark sensitive sources **Local Only** at upload.
+- **[Pilot setup](pilot.md)** covers HTTPS, SQLCipher, encrypted snapshots, installation secrets and mandatory two-step verification. Default local installs remain unencrypted.
 
 ## AI chat
 
@@ -109,6 +116,6 @@ A KPI question sends up to two source records and the question after confirmatio
 
 ## Limits
 
-Local preview with synthetic data only. Invitations are manual, single-use, email-bound links lasting 48 hours. Test on the same host with separate browser profiles. No email verification, built-in storage encryption or tenant isolation. SQLite retains history. Do not expose this service to the internet or an office LAN.
+Local preview with synthetic data only. Invitations are manual, single-use, email-bound links lasting 48 hours. Test on the same host with separate browser profiles. No email verification, tenant isolation or encryption by default. SQLite retains history. Do not expose this service to the internet or an office LAN.
 
 Run tests with `python -m unittest -v`.

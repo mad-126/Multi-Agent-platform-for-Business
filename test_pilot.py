@@ -33,6 +33,7 @@ class PilotTests(unittest.TestCase):
             self.call('/security',{},self.staff)
         enroll(self.staff)
         self.assertTrue(self.call('/security',{},self.staff)['enabled'])
+        self.assertTrue(self.call('/security',{},self.owner)['checks']['enrolled'])
         with self.assertRaises(ValueError):
             self.call('/factor-disable',self.user,self.staff)
 

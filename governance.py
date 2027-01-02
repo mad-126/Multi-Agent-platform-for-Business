@@ -155,7 +155,13 @@ def handle(db,path,data,user,token,password,field):
                                         (email,time.time()))]
         events = [dict(r) for r in db.execute("""SELECT actor,action,target,created FROM audit
                   WHERE ? OR actor=? ORDER BY id DESC LIMIT 100""",(user['role']=='Owner',email))]
-        return dict(checks=pilot.checks() if user['role']=='Owner' else {},enabled=bool(f and f['secret']),recovery=bool(f and f['recovery']),sessions=sessions,events=events)
+        checks = {}
+        if user['role']=='Owner':
+            checks = pilot.checks()
+            checks['mfa'] = bool(json.loads(db.execute('SELECT body FROM org').fetchone()[0]).get('requireMFA'))
+            checks['enrolled'] = not db.execute('''SELECT 1 FROM people p LEFT JOIN factors f ON p.email=f.email
+                    WHERE f.secret IS NULL AND p.email NOT IN (SELECT email FROM suspended) LIMIT 1''').fetchone()
+        return dict(checks=checks,enabled=bool(f and f['secret']),recovery=bool(f and f['recovery']),sessions=sessions,events=events)
     if path=='/sessions-end':
         require(db.execute('DELETE FROM sessions WHERE email=? AND rowid=? AND token!=?',
                            (email,data['id'],token)).rowcount,'changed')

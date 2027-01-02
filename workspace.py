@@ -12,6 +12,7 @@ from http.cookies import SimpleCookie
 
 import sqlcipher3
 
+import briefing
 import control
 import conversations
 import coordination
@@ -78,7 +79,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """
     schema += ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA + control.SCHEMA
-    schema += governance.SCHEMA + conversations.SCHEMA + policies.SCHEMA
+    schema += governance.SCHEMA + conversations.SCHEMA + policies.SCHEMA + briefing.SCHEMA
     try:
         db.executescript('BEGIN;\n' + schema + '\nCOMMIT;')
     except (sqlite3.Error, sqlcipher3.Error):
@@ -172,6 +173,7 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
         allowed = ops.scope(org,user)
         result['agents'] = [a for a in org['agents'] if a['dept'] in allowed]
         result['departments'] = allowed
+        result['notices'] = briefing.notices(db,email) if 'run' in perms else []
         result['localOnly'] = governance.restricted(db,user['dept'])
         if result['localOnly']:
             result['providers'] = {'Ollama':gateway.LOCAL}
@@ -263,6 +265,8 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
     allowed = ops.scope(org,user)
     if path in governance.PATHS:
         return governance.handle(db,path,data,user,digest(cookie),password,field)
+    if path in briefing.PATHS:
+        return briefing.handle(db,user,org,path,data)
     if path=='/issue-agent':
         require(owner,'denied')
         db.execute('BEGIN IMMEDIATE')
@@ -486,6 +490,7 @@ class Handler(core.BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('Cache-Control','no-store')
         self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         self.wfile.write(raw)
@@ -572,12 +577,14 @@ if __name__=='__main__':
     pilot.validate(bind)
     with closing(connect()):
         pass
-    httpd = core.ThreadingHTTPServer((bind,core.PORT),Handler)
+    class PilotServer(core.ThreadingHTTPServer):
+        request_queue_size = 64
+    httpd = PilotServer((bind,core.PORT),Handler)
     if cert:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(cert,keyfile)
-        httpd.socket = ctx.wrap_socket(httpd.socket,server_side=True)
+        httpd.socket = ctx.wrap_socket(httpd.socket,server_side=True,do_handshake_on_connect=False)
     maintenance.schedule(DB)
     print(f"YRVAL OS {'https' if cert else 'http'}://{bind}:{core.PORT}",flush=True)
     httpd.serve_forever()

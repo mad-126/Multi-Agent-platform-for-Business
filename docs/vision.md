@@ -29,8 +29,15 @@ The owner asks Core to bring first response time down from 18 minutes to 15 or l
 
 At the next review, response time is 14 minutes. The service target was met. If the cost report is missing, the budget condition remains unverified. Core requests the missing report and keeps the overall decision open. The change in response time alone does not establish its cause.
 
-## Where v0.9.3 stands
+## Where v0.9.4 stands
 
 The local preview supports personal agents, a shared model catalog, usage statistics and monthly spending thresholds. Core proposes a plan, distributes confirmed assignments and summarizes a goal. Employees control submission and the owner controls acceptance. Autonomous action in external systems remains a future goal.
 
 Corporate memory connects documents, notes and accepted work. Users choose the sources for each request.
+
+## Business Pilot · v0.9.4
+
+- **Core 2.1** shows daily and seven-day summaries, open work, and the latest missed targets. Repeat a goal as a draft, send reminders and compare the next measurement with the original target.
+- **Agent Hub** offers eight editable templates. Owners can issue a personal copy without gaining access to its chats.
+- **AI Gateway** combines account and department model permissions, monthly thresholds and provider totals. Chat can try a second approved model after failure. Mark sensitive sources **Local Only** at upload.
+- **[Pilot setup](pilot.md)** covers HTTPS, SQLCipher, encrypted snapshots, installation secrets and mandatory two-step verification. Default local installs remain unencrypted.

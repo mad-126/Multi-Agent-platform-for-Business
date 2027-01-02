@@ -153,13 +153,17 @@ async function corePage(view){
  view.innerHTML='<div class="tools">'+controls+'</div><div class="metrics">'+counts.map(([label,n],i)=>
   '<div class="metric coreCount c'+i+'">'+label+'<b>'+n+'</b></div>').join('')+'</div>'+
   (owner&&routes.length?'<div class="coreModel">'+select('coreRoute',tr('Core model','Модель Core'),routes.map(r=>r.name))+'</div>':'')+
-  '<div id="createGoal"></div>'+usage+(owner?'<div id="daily"></div>':'')+'<div id="missions"></div>'
+  '<div id="createGoal"></div><div id="pulse"></div>'+usage+(owner?'<div id="daily"></div>':'')+'<div id="missions"></div>'
  if(owner){
   const report=await request('activity',{days:1})
   if(!view.isConnected)return
   $('#daily').innerHTML=dailyBrief(report)+btn('seeActivity',tr('Activity & budgets','Активность и лимиты'))
   on('seeActivity',()=>{page='activity';render()})
  }
+ const leadership=owner||S.me.role==='Department Head'
+ const brief=leadership?await request('briefing',{days:7}):null
+ if(!view.isConnected)return
+ if(leadership)showPulse(brief)
  on('reloadCore',refresh)
  const pick=()=>routes.find(r=>r.name===val('coreRoute'))
  function approve(route,what){
@@ -169,7 +173,7 @@ async function corePage(view){
  function newGoal(){
   const ref=crypto.randomUUID()
   const box=$('#createGoal')
-  box.innerHTML=panel('<div class="coreIntro"><small>YRVAL CORE　/　2.0</small>'+heading(tr('Turn a goal into a plan','От цели к плану'))+'</div>'+
+  box.innerHTML=panel('<div class="coreIntro"><small>YRVAL CORE　/　2.1</small>'+heading(tr('Turn a goal into a plan','От цели к плану'))+'</div>'+
    input('coreGoal',tr('Shared goal · visible to every participant','Общая цель · видна всем участникам'))+
    input('coreDue',tr('Due date · UTC','Срок · UTC'),'','date')+
    '<div class="coreActions">'+btn('suggestLocal',tr('Match locally','Подобрать локально'))+
@@ -256,10 +260,29 @@ async function corePage(view){
   const first=list[0],done=list.filter(t=>t.state==='accepted').length
   const block=document.createElement('div')
   block.className='panel mission'
+  block.id='mission'+mid
   block.innerHTML='<div class="coreLine"><small>'+tr('GOAL','ЦЕЛЬ')+' '+mid+'  ·  '+done+' / '+list.length+' '+tr('accepted','принято')+'</small><small class="'+(list.some(t=>t.late)?'late':'')+'">'+tr('Due ','До ')+esc(first.due)+'</small></div>'+
    heading(first.goal)+'<progress max="'+list.length+'" value="'+done+'"></progress>'+
    list.map(card).join('')+(owner?missionTools(mid,list,reports[mid],routes.length):'')
   $('#missions').append(block)
+  if(owner){
+   block.insertAdjacentHTML('beforeend',row(btn('repeat'+mid,tr('Repeat goal','Повторить цель'))+
+    (brief.latest.length?btn('measure'+mid,tr('Check outcome','Проверить эффект')):''))+'<div id="point'+mid+'"></div>')
+   on('repeat'+mid,()=>{
+    newGoal()
+    $('#coreGoal').value=first.goal
+    for(const t of list){
+     const i=team.findIndex(p=>p.email===t.actor&&p.dept===t.dept)
+     if(i<0)continue
+     $('#who'+i).checked=true
+     $('#who'+i).onchange()
+     $('#part'+i).value=t.task
+    }
+    $('#manualTeam').open=true
+    $('#coreDue').focus()
+   })
+   checkpointForm(mid,brief)
+  }
   const updateReport=()=>{$('#summary'+mid).textContent=missionReport(list,state,reports[mid])}
   if(owner)updateReport()
   on('dispatchTeam'+mid,()=>runDepartmentAgents(mid,list))
@@ -281,6 +304,13 @@ async function corePage(view){
   })
   for(const t of list){
    const id=t.id,revision=t.revision
+   if(owner&&['assigned','working','returned'].includes(t.state)){
+    block.querySelectorAll('article.coreItem')[list.indexOf(t)].insertAdjacentHTML('beforeend',btn('nudge'+id,tr('Send reminder','Напомнить')))
+    on('nudge'+id,async()=>{
+     await request('remind',{id,revision})
+     $('#nudge'+id).textContent=tr('Reminder sent','Напоминание отправлено')
+    })
+   }
    on('useDraft'+id,()=>{
     if(!val('result'+id)||confirm(tr('Replace your current text?','Заменить текущий текст?')))$('#result'+id).value=t.draft.text
    })
@@ -313,4 +343,45 @@ async function corePage(view){
    })
   }
  }
+}
+
+function metricLine(p){
+ return [p.department,p.branch,p.metric,p.period,(p.value??'—')+' '+p.unit,p.goal==='up'?'≥':'≤',p.target??'—',p.source+' #'+p.line].join(' · ')
+}
+function showPulse(report){
+ const {since,today,tasks,usage,latest}=report
+ const flags=latest.filter(p=>p.status==='miss')
+ const accepted=tasks.filter(t=>t.state==='accepted')
+ const states={assigned:tr('Assigned','Назначено'),working:tr('In progress','В работе'),accepted:tr('Accepted','Принято'),review:tr('Review','Проверка'),returned:tr('Returned','Возврат')}
+ $('#pulse').innerHTML=panel('<small>CORE 2.1　/　'+esc(since)+' → '+esc(today)+' UTC</small>'+
+  heading(tr('Team brief','Сводка команды'))+
+  row(btn('todayPulse',tr('Today','Сегодня'),today===since)+btn('weekPulse',tr('7 days','7 дней'),today!==since))+
+  (usage?'<p>'+esc(tr('AI users','Пользователи ИИ')+' '+usage.users+' · '+tr('Calls','Запросы')+' '+usage.calls+' · '+costText(usage))+'</p>':'')+
+  '<details><summary>'+tr('Accepted during period','Принято за период')+' · '+accepted.length+'　/　'+tr('Open now','Открыто сейчас')+' · '+(tasks.length-accepted.length)+'</summary>'+
+  tasks.map(t=>'<p>'+(usage?'<a href="#mission'+t.mission+'">':'')+esc('#'+t.id+' · '+t.name+' · '+states[t.state]+' · '+t.due)+(usage?'</a>':'')+'</p>').join('')+'</details>'+
+  '<details><summary>'+tr('Latest metrics outside target','Последние показатели вне цели')+' · '+flags.length+'</summary>'+
+  flags.map(p=>'<p>'+esc(metricLine(p))+'</p>').join('')+'</details>')
+ const box=$('#pulse')
+ for(const [id,days] of [['todayPulse',1],['weekPulse',7]])on(id,async()=>{
+  const next=await request('briefing',{days})
+  if(box.isConnected)showPulse(next)
+ })
+}
+function checkpointForm(mid,report){
+ const box=$('#point'+mid)
+ const point=report.outcomes.find(p=>p.mission===mid)
+ const labels={unknown:tr('No measurement','Нет замера'),met:tr('Target met','Цель достигнута'),miss:tr('Below target','Цель не достигнута')}
+ if(point)box.innerHTML=heading(labels[point.status]+' · '+point.review)+'<p>'+esc(metricLine(point.base))+'</p>'+
+  (point.follow?'<p>'+esc(tr('Actual','Факт')+' · '+(point.follow.value??'—')+' '+point.follow.unit+' · '+point.follow.source+' #'+point.follow.line)+'</p>':'')
+ on('measure'+mid,()=>{
+  box.innerHTML=select('base'+mid,tr('Baseline and original target','Базовый замер и исходная цель'),report.latest.map(metricLine))+
+   input('reviewOn'+mid,tr('Next measurement date','Дата следующего замера'),'','date')+
+   btn('savePoint'+mid,tr('Save checkpoint','Сохранить проверку'))
+  on('savePoint'+mid,async()=>{
+   const base=report.latest[$('#base'+mid).selectedIndex]
+   if(point&&!confirm(tr('Replace this checkpoint?','Заменить контрольную точку?')))return
+   await request('checkpoint',{mission:mid,id:base.id,review:val('reviewOn'+mid)})
+   await refresh()
+  })
+ })
 }

@@ -3,7 +3,7 @@ const main=$('main'), alertBox=$('[role=alert]')
 const tr=(a,b)=>language==='ru'?b:a
 let language=localStorage.lang || (navigator.language.startsWith('ru')?'ru':'en')
 let S, page='home', step=0, draft={}, link='', sample='', filename='', report, busy=false
-let token=location.hash.slice(1)
+let token=/^#mission\d+$/.test(location.hash)?'':location.hash.slice(1)
 if(token) history.replaceState(null,'','/')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const btn=(id,label,primary=false)=>'<button type="button" id="'+id+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>'
@@ -77,7 +77,9 @@ async function request(path,data){
 async function refresh(){
  const previous=S?.me?.email
  S=await request('state')
- if(S.me?.role==='Employee'&&S.me.email!==previous)page='desk'
+ if(S.me&&S.me.email!==previous){
+  page=['Owner','Department Head'].includes(S.me.role)?'core':S.me.role==='Employee'?'desk':'home'
+ }
  render()
 }
 function render(){
@@ -143,7 +145,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.3</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+(step===7&&S.setupLocked?input('setupToken',tr('Installation secret','Секрет установки'),'','password'):'')+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.4</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+(step===7&&S.setupLocked?input('setupToken',tr('Installation secret','Секрет установки'),'','password'):'')+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -192,7 +194,17 @@ function dashboard(){
  pages.security=tr('Security','Безопасность')
  if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
- main.innerHTML='<nav>'+Object.entries(pages).sort(([a],[b])=>Number(b==='conversations')-Number(a==='conversations')).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
+ const head=S.me.role==='Department Head'
+ if(head)pages.core=tr('Department','Мой отдел')
+ if(S.me.role==='Employee'){
+  delete pages.decisions
+  delete pages.sources
+  pages.desk=tr('My agents','Мои агенты')
+ }
+ if(!Object.hasOwn(pages,page))page='home'
+ const order=S.me.role==='Owner'?['core','home','activity','structure','people','gateway']:head?['core','home','decisions','sources','conversations']:['conversations','desk','core','library','agents']
+ const priority=k=>order.includes(k)?order.indexOf(k):100
+ main.innerHTML='<nav>'+Object.entries(pages).sort(([a],[b])=>priority(a)-priority(b)).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
  (link?panel(heading(tr('Single-use link · 48 hours','Одноразовая ссылка · 48 часов'))+input('url',tr('Copy and share privately','Скопируйте и передайте лично'),location.origin+'/#'+link)+btn('close',tr('Dismiss','Закрыть'))):'')+
  '<div class="eyebrow">'+esc(S.me.role)+' / '+esc(S.me.dept)+'</div><h1>'+pages[page]+'</h1><section></section>'
  $('#'+page).classList.add('active')
@@ -202,6 +214,11 @@ function dashboard(){
  const view=$('section')
  if(S.unit?.lead||S.unit?.agent||S.localOnly)view.insertAdjacentHTML('beforebegin','<small>'+[S.unit.lead,S.unit.agent,S.localOnly?tr('Ollama only','Только Ollama'):''].filter(Boolean).map(esc).join(' · ')+'</small>')
  decorate()
+ if(S.notices?.length){
+  view.insertAdjacentHTML('beforebegin','<div class="tools">'+btn('inbox',tr('Task reminders','Напоминания')+' · '+S.notices.length)+
+   '<small>'+S.notices.slice(0,5).map(n=>'#'+n.id+' · '+esc(n.due)+(n.stamp?' ●':'')).join('　')+'</small></div>')
+  on('inbox',async()=>{page='core';await refresh()})
+ }
  if(page==='structure')return structurePage(view)
  if(page==='conversations')return conversationPage(view).catch(failure)
  if(page==='security')return securityPage(view).catch(failure)

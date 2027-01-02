@@ -10,10 +10,17 @@
 <p align="center"><strong>One AI workspace for the company</strong><br>
 Connect models, assign agents and check business decisions against real metrics.</p>
 
-<p align="center">v0.9.3 · Local preview · MIT · English / Русский</p>
+<p align="center">v0.9.4 · Local preview · MIT · English / Русский</p>
 <p align="center"><a href="README.ru.md">По-русски</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/guide.ru.md">Руководство</a> · <a href="docs/vision.md">Product vision</a> · <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/issues">Issues</a></p>
 
-## YRVAL Core 2.0
+## Business Pilot · v0.9.4
+
+- **Core 2.1** shows daily and seven-day summaries, open work, and the latest missed targets. Repeat a goal as a draft, send reminders and compare the next measurement with the original target.
+- **Agent Hub** offers eight editable templates. Owners can issue a personal copy without gaining access to its chats.
+- **AI Gateway** combines account and department model permissions, monthly thresholds and provider totals. Chat can try a second approved model after failure. Mark sensitive sources **Local Only** at upload.
+- **[Pilot setup](docs/pilot.md)** covers HTTPS, SQLCipher, encrypted snapshots, installation secrets and mandatory two-step verification. Default local installs remain unencrypted.
+
+## YRVAL Core 2.1
 
 Enter a goal, review the suggested team and confirm assignments. Department agents prepare drafts for employees. The owner's report separates accepted evidence, unresolved tasks and questions to verify. [Walk through a mission](docs/guide.md#yrval-core-assignments).
 
@@ -90,7 +97,7 @@ Open [localhost](http://127.0.0.1:8765/) and choose **Explore demo workspace**. 
 - **Data sources** · Map CSV columns, preview the import and reuse the mapping in the same browser.
 - **AI assistant** · Ask about one metric or send a request to department agents. A coordinator summarizes available replies. Model calls are optional.
 
-**Local preview.** Use synthetic data on a trusted machine. The first completed setup claims ownership. Data is stored locally without database encryption. Keep the service off shared networks. [Deployment limits](docs/guide.md#limits)
+**Default local setup.** Use synthetic data on a trusted machine. The first completed setup claims ownership. Data is stored locally without database encryption. Keep the service off shared networks. [Deployment limits](docs/guide.md#limits)
 
 ## The mark
 

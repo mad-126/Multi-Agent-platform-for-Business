@@ -46,6 +46,10 @@ jobs:
       - name: Run tests with branch coverage
         run: python -m pytest -n 2 --cov --cov-report=term-missing --cov-fail-under=80
 
+      - name: Exercise isolated HTTPS pilot with 50 accounts
+        if: matrix.python == '3.13'
+        run: python tools/pilot_check.py
+
   javascript:
     name: JavaScript · syntax and tests
     runs-on: ubuntu-24.04

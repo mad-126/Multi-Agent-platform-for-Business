@@ -4,7 +4,9 @@ function structurePage(view){
  function branch(parent){
   return departments.filter(d=>d.parent===parent).map(d=>'<li><b>'+esc(d.name)+'</b> · '+
    S.people.filter(p=>p.dept===d.name).length+(d.local_only?' · Ollama':'')+
-   '<br><small>'+esc(d.lead||tr('No lead assigned','Руководитель не назначен'))+'</small><ul>'+branch(d.name)+'</ul></li>').join('')
+   '<br><small>'+esc(d.lead||tr('No lead assigned','Руководитель не назначен'))+'</small>'+
+   '<ul>'+S.people.filter(p=>p.dept===d.name&&p.email!==d.lead).map(p=>'<li>'+esc(p.name+' · '+p.role)+(S.suspended.includes(p.email)?' ⏸':'')+'</li>').join('')+
+   S.agents.filter(a=>a.dept===d.name).map(a=>'<li>AI · '+esc(a.name)+(d.agent===a.name?' ✓':'')+'</li>').join('')+branch(d.name)+'</ul></li>').join('')
  }
  view.innerHTML='<div class="orgGrid">'+panel(heading(tr('Reporting structure','Структура компании'))+
   '<ul class="orgTree">'+branch(null)+'</ul><p>'+tr('Subdepartments keep their own document permissions.','Подразделения сохраняют собственные права на документы.')+'</p>')+
@@ -64,7 +66,7 @@ async function securityPage(view){
   panel(heading(tr('Security events · UTC','Журнал безопасности · UTC'))+info.events.map(e=>'<p>'+esc([e.created,e.actor,e.action,e.target].join(' · '))+'</p>').join(''))
  if(info.enabled&&S.requireMFA)$('#factorAction').disabled=true
  if(owner||S.me.role==='Administrator'){
-  const names={https:'HTTPS',bootstrap:tr('Installation secret','Секрет установки'),encrypted:'SQLCipher',backups:tr('Backup path','Папка копий')}
+  const names={mfa:tr('2FA required','Обязательная 2FA'),enrolled:tr('All active users enrolled','Все активные пользователи подключили 2FA'),https:'HTTPS',bootstrap:tr('Installation secret','Секрет установки'),encrypted:'SQLCipher',backups:tr('Backup path','Папка копий')}
   view.insertAdjacentHTML('afterbegin',panel(heading(tr('Deployment settings','Параметры развёртывания'))+
    Object.entries(info.checks).map(([k,v])=>'<p>'+(v?'✓ ':'○ ')+esc(names[k])+'</p>').join('')+
    check('mandatory',tr('Require 2FA for everyone','Обязательная 2FA для всех'),S.requireMFA===true)+
