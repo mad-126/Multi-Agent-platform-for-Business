@@ -1,4 +1,4 @@
-# YRVAL OS 0.9.2 · Руководство
+# YRVAL OS 0.9.3 · Руководство
 
 [English](guide.md) · [Главная](../README.ru.md)
 
