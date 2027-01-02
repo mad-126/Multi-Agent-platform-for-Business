@@ -91,7 +91,10 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose up --build --detach
-          curl --retry 12 --retry-connrefused --retry-delay 2 --max-time 30 --fail --silent --show-error http://127.0.0.1:8765/state | python -c "import json,sys; assert json.load(sys.stdin)['setup']"
+          curl --retry 12 --retry-all-errors --retry-delay 2 --max-time 30 --fail --silent --show-error http://127.0.0.1:8765/state -o "$RUNNER_TEMP/state.json"
+          python -c "import json,sys; assert json.load(open(sys.argv[1]))['setup']" "$RUNNER_TEMP/state.json"
           curl -fsS http://127.0.0.1:8765/core.js -o /dev/null
+      - if: failure()
+        run: docker compose logs --tail 60
       - if: always()
         run: docker compose down --volumes
