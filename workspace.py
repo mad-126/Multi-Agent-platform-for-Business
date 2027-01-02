@@ -22,6 +22,7 @@ import maintenance
 import operations as ops
 import personal
 import pilot
+import policies
 import server as core
 
 DB = core.DB.parent / 'yrval.sqlite'
@@ -77,7 +78,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """
     schema += ops.SCHEMA + gateway.SCHEMA + personal.SCHEMA + coordination.SCHEMA + knowledge.SCHEMA + control.SCHEMA
-    schema += governance.SCHEMA + conversations.SCHEMA
+    schema += governance.SCHEMA + conversations.SCHEMA + policies.SCHEMA
     try:
         db.executescript('BEGIN;\n' + schema + '\nCOMMIT;')
     except (sqlite3.Error, sqlcipher3.Error):
@@ -176,9 +177,14 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
             result['providers'] = {'Ollama':gateway.LOCAL}
             result['routes'] = [r for r in org.get('routes',[]) if r['provider']=='Ollama']
             result['model'] = ''
+        permitted = policies.allowed(db,user['dept'],email,gateway.catalog(org))
+        result['routes'] = [r for r in org.get('routes',[]) if r['name'] in permitted]
+        if 'Default' not in permitted:
+            result['model'] = ''
         result['unit'] = next((r for r in governance.structure(db,org) if r['name']==user['dept']),None)
         result.pop('leadAgents',None)
         if user['role']=='Owner':
+            result.update(policies.overview(db),allRoutes=list(gateway.catalog(org)))
             result['units'] = governance.structure(db,org)
             result['suspended'] = [r[0] for r in db.execute('SELECT email FROM suspended')]
             result['accessEvents'] = [dict(r) for r in db.execute(
@@ -257,6 +263,21 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
     allowed = ops.scope(org,user)
     if path in governance.PATHS:
         return governance.handle(db,path,data,user,digest(cookie),password,field)
+    if path=='/issue-agent':
+        require(owner,'denied')
+        db.execute('BEGIN IMMEDIATE')
+        member = db.execute('SELECT * FROM people WHERE email=? AND email NOT IN (SELECT email FROM suspended)',
+                            (address(data),)).fetchone()
+        org = json.loads(db.execute('SELECT body FROM org').fetchone()[0])
+        require(member and 'run' in org['roles'][member['role']],'denied')
+        target = gateway.Meter(org,member,DEFAULT_URL)
+        target.routes = policies.allowed(db,member['dept'],member['email'],target.routes)
+        require('id' not in data,'denied')
+        personal.handle(db,'/personal',data,target,field)
+        governance.record(db,user['email'],'issue-agent',member['email'])
+        return {}
+    if path=='/model-policy':
+        return policies.save(db,user,data)
     if path=='/mfa-policy':
         require(user['role'] in ('Owner','Administrator'),'denied')
         enabled = data.get('enabled')
@@ -340,6 +361,7 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
     if path == '/usage':
         return gateway.stats(db,user,data['days'])
     meter = gateway.Meter(org,user,DEFAULT_URL)
+    meter.routes = policies.allowed(db,user['dept'],user['email'],meter.routes)
     if governance.restricted(db,user['dept']):
         meter.routes = {k:r for k,r in meter.routes.items() if r['provider']=='Ollama'}
         meter.connections = {'Ollama':(gateway.LOCAL,'')}
@@ -359,6 +381,7 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
         return personal.handle(db,path,data,meter,field)
 
     def single(kind, role, payload, lang, route='Default'):
+        require(route in meter.routes,'denied')
         personal.authorize(db,user['email'],[meter.routes[route]])
         control.authorize(db,'core',meter.routes[route])
         try:
@@ -390,6 +413,7 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
             (row['series'],row['period']))]
         for point in points:
             point.pop('series')
+        policies.check_department(db,row['dept'],meter.routes.get('Default'))
         text = single('explain','Analyze only the supplied KPI records. Separate observations, hypotheses and missing evidence. '
                         'Cite source file and row. Do not infer causation. Suggest one check. Maximum 120 words.',
                         dict(question=field(data,'question',500), observations=points),data.get('lang'))
@@ -409,6 +433,9 @@ def dispatch(db, path, data, cookie,emit=None,device=''):
                 require(all(staff[n].get('route','Default') == 'Default' for n in data['team'])
                         and coordinator == 'Default', 'changed')
             selected = [meter.routes[staff[n].get('route','Default')] for n in data['team']]
+            for name,r in zip(data['team'],selected):
+                policies.check_department(db,staff[name]['dept'],r)
+                policies.check_department(db,staff[name]['dept'],meter.routes[coordinator])
             personal.authorize(db,user['email'],selected+[meter.routes[coordinator]])
             for name,route in zip(data['team'],selected):
                 control.authorize(db,'team:'+name,route)
@@ -508,6 +535,9 @@ class Handler(core.BaseHTTPRequestHandler):
                 with ExitStack() as locks, db:
                     if actor:
                         locks.enter_context(personal.account_lock(actor['email']))
+                        if db.execute("SELECT 1 FROM model_policy WHERE scope='dept' AND subject=? AND cap IS NOT NULL",
+                                      (actor['dept'],)).fetchone():
+                            locks.enter_context(personal.account_lock(('department',actor['dept'])))
                         if self.path not in ('/personal','/clear','/chat','/assist') and not (
                                 self.path=='/consult' and data.get('agent') is not None):
                             keys = {'core'}

@@ -3,6 +3,7 @@ import threading
 from contextlib import contextmanager
 
 import control
+import policies
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS personal_agents(
@@ -56,6 +57,7 @@ def set_budget(db, email, value):
 
 
 def authorize(db, email, routes):
+    policies.budget(db,email,routes)
     row = db.execute("""SELECT usd, COALESCE((SELECT SUM(usd) FROM ai_usage
         WHERE actor=? AND created>=datetime('now','start of month')),0)
         FROM budgets WHERE email=?""", (email, email)).fetchone()
@@ -74,7 +76,8 @@ def agents(db, email):
 def handle(db, path, data, meter, field):
     email = meter.actor
     if path == '/personal':
-        db.execute('BEGIN IMMEDIATE')
+        if not db.in_transaction:
+            db.execute('BEGIN IMMEDIATE')
         route = field(data, 'route')
         if route not in meter.routes:
             raise ValueError('changed')

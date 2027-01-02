@@ -6,6 +6,7 @@ from collections import Counter
 import control
 import governance
 import personal
+import policies
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS department_drafts(
@@ -24,6 +25,8 @@ def require(ok, code='denied'):
 def validate_policy(db,departments,route):
     if any(governance.restricted(db,d) for d in set(departments)):
         require(route and route.get('provider')=='Ollama','localonly')
+    for dept in departments:
+        policies.check_department(db,dept,route)
 
 
 def terms(text):
@@ -98,6 +101,8 @@ def packet(db,org,row,meter):
         return dict(error='changed',agent=name)
     if governance.restricted(db,row['dept']) and route['provider']!='Ollama':
         return dict(error='localonly',agent=name)
+    if not policies.allowed(db,row['dept'],row['actor'],{route['name']:route}):
+        return dict(error='denied',agent=name)
     facts = []
     for record in db.execute("""SELECT id,body FROM observations WHERE dept=?
                                ORDER BY period DESC,id DESC LIMIT 6""",(row['dept'],)):

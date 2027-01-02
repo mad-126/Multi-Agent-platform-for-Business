@@ -20,7 +20,7 @@ async function knowledgePage(view,focusDoc=null){
  view.innerHTML='<div class="tools">'+btn('uploadDoc',tr('+ Add source','+ Добавить источник'),true)+'</div><div id="importBox"></div>'+
   '<div class="kbLayout"><div class="panel kbSide">'+heading(tr('Library','Библиотека'))+
   btn('allDocs',tr('All sources','Все источники'))+btn('acceptedDocs',scope.accepted)+
-  '<div class="kbDocs">'+docs.map(d=>'<button id="doc'+d.id+'"><b>'+esc(d.title)+'</b><small>'+tag(d)+'</small></button>').join('')+'</div>'+
+  '<div class="kbDocs">'+docs.map(d=>'<button id="doc'+d.id+'"><b>'+esc(d.title)+(d.local?' · Local Only':'')+'</b><small>'+tag(d)+'</small></button>').join('')+'</div>'+
   '<p>'+tr('Search stays local. Private chats are excluded.','Поиск выполняется локально. Личные чаты не индексируются.')+'</p></div>'+
   '<div class="kbMain"><div class="panel"><div id="kbTitle"></div><div class="kbBar">'+
   input('kbQuery',tr('Search words in titles and text','Поиск по названию и тексту'),'','search',false)+btn('kbSearch',tr('Search','Найти'),true)+'</div>'+
@@ -35,6 +35,7 @@ async function knowledgePage(view,focusDoc=null){
   box.innerHTML=panel(heading(tr('Add a document or note','Добавить документ или заметку'))+
    row(picker('kbType',tr('Source','Источник'),option('file',tr('File','Файл'))+option('note',tr('Note','Заметка')))+
    picker('kbScope',tr('Who can read this?','Кто увидит материал?'),scopes.map(s=>option(s,scope[s]+(s==='department'?' · '+S.me.dept:'')+(s==='department'&&!owner?tr(' + owner',' + владелец'):''))).join('')))+
+   check('kbLocal',tr('Local Only · block cloud processing','Local Only · запретить облачную обработку'),!!S.localOnly)+
    '<div id="kbFileBox">'+input('kbFile','PDF · PNG · JPEG · DOCX · XLSX · TXT · 5 MB','','file')+
     '<small>'+tr('Local OCR · English + Russian · up to 5 scanned PDF pages. Verify recognized figures.',
     'Локальное OCR · русский и английский · до 5 сканов в PDF. Сверяйте распознанные цифры.')+'</small></div>'+
@@ -49,7 +50,7 @@ async function knowledgePage(view,focusDoc=null){
   }
   on('kbCancel',()=>box.innerHTML='')
   on('kbSave',async()=>{
-   const data={scope:val('kbScope')}
+   const data={scope:val('kbScope'),local:$('#kbLocal').checked}
    if(val('kbType')==='note'){
     data.title=val('kbName')
     data.note=val('kbText')

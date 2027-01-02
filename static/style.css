@@ -95,3 +95,9 @@ a,.eyebrow{color:var(--blue)}
 #signin{max-width:460px;margin:9vh auto}
 @media(max-width:720px){.wizard{display:block;margin:10px auto}aside{padding:20px}li:not(.current){display:none}ol{margin:0}header{gap:4px}#company{order:4;max-width:100%;width:100%}strong{margin-right:auto}.panel{padding:17px}.row>*{flex-basis:100%}}
 
+
+.hubCards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-bottom:24px}
+.hubCards article.panel {display:flex;flex-direction:column;margin:0;padding:20px;align-items:flex-start}
+.hubCards article p {flex:1;line-height:1.55}
+.hubCards article small {font-variant-numeric:tabular-nums;letter-spacing:.15em}
+.hubCards article h2 {margin-top:10px}

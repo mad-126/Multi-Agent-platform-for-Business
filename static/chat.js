@@ -50,8 +50,9 @@ async function conversationPage(view,id=null,preferred='',project=''){
    btn('openSources',tr('+ Sources','+ Источники'))+btn('sendQuestion',tr('Send ↑','Отправить ↑'),true)+'</div>'+
    (current?check('recentContext',tr('Include up to 3 previous questions and first answers','Добавить до трёх последних вопросов и первых ответов'),false):
     input('projectName',tr('Project','Проект'),project||tr('General','Общее')))+
+   check('fallbackMode',tr('Use second model only on failure (no streaming)','Вторая модель только при сбое (без потока)'),false)+
    check('liveReply',tr('Stream responses','Потоковый ответ'),true)+
-   '<div hidden id="sourcePicker">'+input('chatFile',tr('Save file in private Knowledge · 5 MiB','Сохранить в личной базе знаний · 5 МиБ'),'','file',false)+
+   '<div hidden id="sourcePicker">'+check('chatLocal',tr('Local Only file','Файл только для локальной модели'),!!S.localOnly)+input('chatFile',tr('Save file in private Knowledge · 5 MiB','Сохранить в личной базе знаний · 5 МиБ'),'','file',false)+
    row(input('querySource',tr('Search excerpts','Поиск фрагментов'),'','search',false)+btn('findSources',tr('Find','Найти')))+
    '<div id="sourceResults"></div></div></div>':panel(tr('Ask the owner to connect a model in AI Gateway.','Попросите владельца подключить модель в AI Gateway.'))
  view.innerHTML='<div class="chatLayout"><aside class="chatSide">'+btn('newChat',tr('+ New chat','+ Новый чат'),true)+
@@ -131,7 +132,7 @@ async function conversationPage(view,id=null,preferred='',project=''){
     reader.onerror=()=>reject(Error('badfile'))
     reader.readAsDataURL(f)
    })
-   const doc=await request('upload',{scope:'private',title:f.name,file:encoded})
+   const doc=await request('upload',{local:$('#chatLocal').checked,scope:'private',title:f.name,file:encoded})
    if(!view.isConnected)return
    $('#querySource').value=''
    await find(doc.id)
@@ -144,9 +145,11 @@ async function conversationPage(view,id=null,preferred='',project=''){
   const prompt=val('questionText').trim()
   if(!prompt||new Set(routes.map(r=>r.provider+' / '+r.model)).size!==routes.length)throw Error('invalid')
   const context=$('#recentContext')?.checked?turns.slice(-3).map(t=>t.id):[]
-  const data={id:current?.id??null,project:val('projectName'),prompt,routes,context,refs:[...refs.keys()],approved:true,lang:answerLang(),stream:$('#liveReply').checked}
+  const fallback=$('#fallbackMode').checked
+  if(fallback&&routes.length!==2)throw Error('invalid')
+  const data={fallback,id:current?.id??null,project:val('projectName'),prompt,routes,context,refs:[...refs.keys()],approved:true,lang:answerLang(),stream:$('#liveReply').checked}
   if(!confirm(tr('Send question? Paid calls may apply.','Отправить вопрос? Возможна оплата.')+'\n'+
-   routes.map(destination).join('\n')+'\n'+tr('Excerpts','Фрагменты')+': '+refs.size+' · '+tr('Prior turns','Прошлые сообщения')+': '+context.length))return
+   (fallback?tr('Fallback enabled','Резервная модель включена')+'\n':'')+routes.map(destination).join('\n')+'\n'+tr('Excerpts','Фрагменты')+': '+refs.size+' · '+tr('Prior turns','Прошлые сообщения')+': '+context.length))return
   const live=$('#liveOutput')
   live.innerHTML='<div class="compare">'+routes.map((r,i)=>'<div class="reply"><small>'+esc(r.name)+'</small><p id="live'+i+'"></p></div>').join('')+'</div>'
   $('#questionText').disabled=true
@@ -154,7 +157,7 @@ async function conversationPage(view,id=null,preferred='',project=''){
    const result=await streamMessage(data,(i,delta)=>$('#live'+i)?.append(document.createTextNode(delta)))
    if(!view.isConnected)return
    await load(result.id)
-   if(result.failed.length)failure(Error(result.failed[0].error))
+   if(result.failed.length&&!fallback)failure(Error(result.failed[0].error))
   }finally{
    if(live.isConnected){live.innerHTML='';$('#questionText').disabled=false}
   }

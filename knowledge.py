@@ -10,6 +10,7 @@ from pathlib import Path
 
 import control
 import personal
+import policies
 from extract import MAX_BYTES
 
 SCHEMA = """
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS kb_docs(
  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, creator TEXT NOT NULL,
  scope TEXT NOT NULL, dept TEXT NOT NULL, fingerprint TEXT NOT NULL,
  created TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(creator,scope,dept,fingerprint));
+CREATE TABLE IF NOT EXISTS kb_local(doc INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS kb_parts(
  id INTEGER PRIMARY KEY AUTOINCREMENT, doc INTEGER NOT NULL, location TEXT NOT NULL,
  body TEXT NOT NULL);
@@ -60,7 +62,7 @@ def identity(user):
 
 def library(db,user):
     return [dict(row) for row in db.execute(f"""
-        SELECT d.id,d.title,d.scope,d.dept,d.created,COUNT(p.id) AS parts,
+        SELECT d.id,d.id IN (SELECT doc FROM kb_local) AS local,d.title,d.scope,d.dept,d.created,COUNT(p.id) AS parts,
                (d.creator=:email OR :owner) AS removable
         FROM kb_docs d JOIN kb_parts p ON d.id=p.doc WHERE {ACCESS}
         GROUP BY d.id ORDER BY d.id DESC""",identity(user))]
@@ -88,6 +90,8 @@ def upload(db,user,data,field):
     require(not existing,'exists')
     doc = db.execute('INSERT INTO kb_docs(title,creator,scope,dept,fingerprint) VALUES(?,?,?,?,?)',
                      (title,user['email'],scope,dept,fingerprint)).lastrowid
+    if data.get('local') is True or db.execute('SELECT 1 FROM units WHERE name=? AND local_only=1',(user['dept'],)).fetchone():
+        db.execute('INSERT INTO kb_local VALUES(?)',(doc,))
     db.executemany('INSERT INTO kb_parts(doc,location,body) VALUES(?,?,?)',
                    [(doc,loc,body) for loc,body in parts])
     return dict(id=doc,parts=len(parts))
@@ -104,14 +108,14 @@ def sources(db,user,doc=None,refs=None):
         keys = ','.join(':'+key for key in params)
         filters = f" AND ('d'||p.id) IN ({keys})"
         task_filter = f" AND ('t'||a.id) IN ({keys})"
-    for r in db.execute(f"""SELECT 'd'||p.id AS ref,d.title,d.scope,d.dept,p.location,p.body
+    for r in db.execute(f"""SELECT 'd'||p.id AS ref,d.id IN (SELECT doc FROM kb_local) AS local,d.title,d.scope,d.dept,p.location,p.body
             FROM kb_docs d JOIN kb_parts p ON p.doc=d.id
             WHERE {ACCESS} AND (:doc IS NULL OR d.id=:doc) {filters}
             ORDER BY d.id DESC,p.id""",args):
         yield dict(r)
     if doc is None or doc=='accepted':
         for r in db.execute(f"""SELECT 't'||a.id AS ref,m.goal AS title,'accepted' AS scope,
-            '' AS dept,'#'||a.id AS location, a.task||char(10)||a.result AS body
+            (SELECT dept FROM people WHERE email=a.actor) AS dept,'#'||a.id AS location, a.task||char(10)||a.result AS body
             FROM assignments a JOIN missions m ON a.mission=m.id
             WHERE a.state='accepted' AND (:owner OR a.actor=:email) {task_filter}
             ORDER BY a.id DESC""",args):
@@ -147,6 +151,14 @@ def evidence(db,user,data):
     return selected
 
 
+def protect(db,selected,routes):
+    for r in routes:
+        for item in selected:
+            require(not item.get('local') or r['provider']=='Ollama','localonly')
+            if item.get('dept'):
+                policies.check_department(db,item['dept'],r)
+
+
 def consult(db,user,data,meter,field):
     selected = evidence(db,user,data)
     require(data.get('approved') is True)
@@ -162,6 +174,7 @@ def consult(db,user,data,meter,field):
         instruction = row['instruction']+'\n'
     elif user['role']!='Owner':
         raise ValueError('denied')
+    protect(db,selected,[route])
     personal.authorize(db,user['email'],[route])
     tag = '#'+str(row['id']) if agent is not None else ''
     control.authorize(db,'personal:'+tag if tag else 'core',route)
@@ -189,6 +202,7 @@ def handle(db,path,data,user,meter,field):
     if path=='/forget':
         db.execute('BEGIN IMMEDIATE')
         require(any(d['id']==data['id'] and d['removable'] for d in library(db,user)))
+        db.execute('DELETE FROM kb_local WHERE doc=?',(data['id'],))
         db.execute('DELETE FROM kb_parts WHERE doc=?',(data['id'],))
         db.execute('DELETE FROM kb_docs WHERE id=?',(data['id'],))
         return {}

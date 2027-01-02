@@ -23,7 +23,7 @@ function failure(e){
  enroll:tr('Set up two-step verification first. Reload to continue.','Сначала настройте 2FA. Обновите страницу для продолжения.'),
  uncited:tr('No exact source quote returned. The local report is still available.','Модель не вернула точную цитату. Локальный отчёт доступен.'),
  noevidence:tr('Accept at least one result before AI analysis.','Для анализа ИИ примите хотя бы один результат.'),
- localonly:tr('This plan includes a local-only department. Select an Ollama model.','В плане есть отдел с локальной обработкой. Выберите Ollama.'),
+ localonly:tr('This content is restricted to local models. Select Ollama.','Эти данные можно обрабатывать только локально. Выберите Ollama.'),
  slowdown:tr('Too many attempts. Try again in ten minutes.','Слишком много попыток. Повторите через десять минут.'),
  cycle:tr('A department cannot report to itself.','Отдел не может подчиняться сам себе.'),
  badfile:tr('Check your PDF, PNG, JPEG, DOCX, XLSX or UTF-8 TXT file.','Проверьте PDF, PNG, JPEG, DOCX, XLSX или TXT в UTF-8.'),
@@ -184,7 +184,7 @@ function wizard(){
 }
 
 function dashboard(){
- const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет'),library:tr('Knowledge','База знаний')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ const pages={...(perms('run')?{core:S.me.role==='Owner'?'YRVAL Core':tr('My tasks','Мои задачи'),desk:tr('My workspace','Мой кабинет'),library:tr('Knowledge','База знаний')}:{}),home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agent Hub','Каталог агентов'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
  if(S.me.role==='Owner')pages.activity=tr('Activity','Активность')
  pages.gateway='AI Gateway'
  if(perms('run'))Object.assign(pages,{conversations:tr('AI chat','ИИ-чат')})
@@ -232,6 +232,7 @@ function dashboard(){
  }
  if(page==='agents'){
   view.innerHTML=panel(heading(tr('Coordinator','Координатор'))+S.agents.map((a,i)=>'<p>↳ '+esc(a.dept)+'　 /　'+esc(a.name)+' · '+esc(a.route||'Default')+' '+(perms('manage')?btn('edit'+i,tr('Edit','Изменить')):'')+'</p>').join(''))+(perms('manage')?btn('create',tr('+ New agent','+ Создать агента'),true):'')+'<div id="editor"></div>'
+  if(perms('run'))agentHub(view)
   on('create',()=>editor({}))
   S.agents.forEach((a,i)=>on('edit'+i,()=>editor(a)))
  }
@@ -355,6 +356,10 @@ function gatewayPage(view,report=S){
   row(input('alias',tr('Name','Название'))+select('source',tr('Provider','Сервис'),Object.keys(S.providers))+input('modelId','Model ID'))+
   row(input('rateIn',tr('Input USD / 1M','Вход USD / млн'),'','number',false)+input('rateOut',tr('Output USD / 1M','Выход USD / млн'),'','number',false))+
   btn('addModel',tr('Add model','Добавить модель'),true)):'')+
+  (owner?'<div id="routePolicies"></div>':'')+
+  panel(heading(tr('Spend by provider','Расходы по провайдерам'))+
+   table(tr(['Provider','Calls','Errors','Tokens','≈ USD'],['Провайдер','Вызовы','Ошибки','Токены','≈ USD']),
+    report.byProvider.map(p=>[esc(p.provider),...stats(p)])))+
   budgetPanel(owner)+panel(heading(owner?tr('Company usage','Использование в компании'):tr('My usage','Моё использование'))+
   row(periods.map(([d,label])=>btn('period'+d,label,d===report.days)).join(''))+
   '<p>'+tr('Totals include all calls. Showing up to 200 groups. Parentheses show calls with data. Costs are estimates.',
@@ -366,6 +371,7 @@ function gatewayPage(view,report=S){
   if(view.isConnected)gatewayPage(view,result)
  })
  if(!owner)return
+ modelPolicies()
  S.budgets.forEach((b,i)=>on('setCap'+i,async()=>{
   const field=$('#cap'+i)
   if(field.validity.badInput)throw Error()

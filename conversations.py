@@ -7,6 +7,7 @@ import knowledge
 import personal
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS local_chats(id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS conversations(
  id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, title TEXT NOT NULL,
  project TEXT NOT NULL, favorite INTEGER DEFAULT 0, updated TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -55,6 +56,7 @@ def handle(db,path,data,user,meter,field,emit=None):
         return dict(turns=history(db,chat))
     if path=='/organize':
         if data.get('delete') is True:
+            db.execute('DELETE FROM local_chats WHERE id=?',(chat,))
             db.execute('DELETE FROM conversation_turns WHERE chat=?',(chat,))
             db.execute('DELETE FROM conversations WHERE id=? AND owner=?',(chat,email))
         else:
@@ -66,6 +68,9 @@ def handle(db,path,data,user,meter,field,emit=None):
     project = field(data,'project',60) if not chat else None
     routes = data.get('routes')
     require(data.get('approved') is True and isinstance(routes,list) and 1<=len(routes)<=2,'changed')
+    fallback = data.get('fallback') is True
+    if fallback:
+        require(len(routes)==2,'invalid')
     for r in routes:
         require(isinstance(r,dict) and r and meter.routes.get(r.get('name'))==r
                 and r['provider'] in meter.connections,'changed')
@@ -74,6 +79,11 @@ def handle(db,path,data,user,meter,field,emit=None):
     control.authorize(db,'core',routes[0])
     refs = data.get('refs',[])
     selected = knowledge.evidence(db,user,data) if refs else []
+    knowledge.protect(db,selected,routes)
+    protected = any(item.get('local') for item in selected) or bool(db.execute(
+        'SELECT 1 FROM local_chats WHERE id=?',(chat,)).fetchone())
+    if protected:
+        require(all(r['provider']=='Ollama' for r in routes),'localonly')
     payload = dict(question=prompt)
     if selected:
         payload['sources'] = [dict(number=i,text=r['body']) for i,r in enumerate(selected,1)]
@@ -87,6 +97,8 @@ def handle(db,path,data,user,meter,field,emit=None):
         role += ' Answer from these sources only. Cite each fact as [1], [2], etc. Flag missing evidence.'
     responses,failed = [],[]
     for i,r in enumerate(routes):
+        if i and fallback and responses:
+            break
         if i:
             try:
                 personal.authorize(db,email,[r])
@@ -94,7 +106,7 @@ def handle(db,path,data,user,meter,field,emit=None):
             except ValueError as exc:
                 failed.append(dict(index=i,error=str(exc)))
                 break
-        if emit:
+        if emit and not fallback:
             meter.stream = lambda text,idx=i:emit(dict(index=idx,delta=text))
         try:
             answer = meter.call('conversation','',r['name'],role,payload,data.get('lang'))
@@ -114,6 +126,8 @@ def handle(db,path,data,user,meter,field,emit=None):
     if chat is None:
         chat = db.execute('INSERT INTO conversations(owner,title,project) VALUES(?,?,?)',
                           (email,prompt[:90],project)).lastrowid
+    if protected or all(r['provider']=='Ollama' for r in routes):
+        db.execute('INSERT OR IGNORE INTO local_chats VALUES(?)',(chat,))
     db.execute('INSERT INTO conversation_turns(chat,prompt,responses,refs) VALUES(?,?,?,?)',
                (chat,prompt,json.dumps(responses,ensure_ascii=False),json.dumps([r['ref'] for r in selected])))
     db.execute('UPDATE conversations SET updated=CURRENT_TIMESTAMP WHERE id=?',(chat,))

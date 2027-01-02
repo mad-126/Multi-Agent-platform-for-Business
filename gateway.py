@@ -101,7 +101,8 @@ def stats(db, user, days=0):
         UNION ALL SELECT * FROM detail ORDER BY latest ASC
         """, args)
     total = dict(rows.fetchone())
-    return dict(usage=list(reversed([dict(r) for r in rows])), totals=total, days=days)
+    providers = [dict(r) for r in db.execute(f"SELECT provider,{measures} FROM ai_usage {clause} GROUP BY provider",args)]
+    return dict(byProvider=providers,usage=list(reversed([dict(r) for r in rows])), totals=total, days=days)
 
 
 class Meter:

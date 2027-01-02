@@ -109,3 +109,65 @@ function enrollment(){
   })
  })
 }
+
+function modelPolicies(){
+ const subjects=[...S.departments.map(d=>['dept',d]),...S.people.map(p=>['email',p.email])]
+ $('#routePolicies').innerHTML=panel(heading(tr('Model access and department budgets','Доступ к моделям и бюджеты отделов'))+
+  '<p>'+tr('Both policies apply. Usage is charged to the initiating account’s department.','Применяются оба ограничения. Расходы относятся к отделу инициатора.')+'</p>'+
+  select('ruleSubject',tr('Department or account','Отдел или сотрудник'),subjects.map(([k,v])=>(k==='dept'?'▣ ':'@ ')+v))+
+  '<div id="ruleFields"></div>'+btn('saveRules',tr('Apply policy','Сохранить правила'),true))
+ function show(){
+  const [scope,subject]=subjects[$('#ruleSubject').selectedIndex]
+  const rule=S.policies.find(p=>p.subject===subject&&p.scope===scope)
+  const spend=S.spend.find(p=>p.dept===subject)
+  $('#ruleFields').innerHTML=check('allModels',tr('Allow all current and future models','Разрешить все текущие и будущие модели'),rule?.routes==null)+
+   '<div id="choices">'+S.allRoutes.map((r,i)=>check('allowModel'+i,r,!!rule?.routes?.includes(r))).join('')+'</div>'+
+   (scope==='dept'?input('deptCap',tr('Monthly USD threshold · blank for none','Месячный порог USD · пусто для снятия'),rule?.cap??'','number',false)+
+    '<small>'+esc(tr('This month ≈ $','За месяц ≈ $')+(spend?.total||0).toFixed(4)+tr(' · unpriced calls ',' · без цены ')+(spend?.unknown||0))+'</small>':'')
+  $('#allModels').onchange=()=>{$('#choices').hidden=$('#allModels').checked}
+  $('#allModels').onchange()
+ }
+ $('#ruleSubject').onchange=show
+ show()
+ on('saveRules',async()=>{
+  const [scope,subject]=subjects[$('#ruleSubject').selectedIndex]
+  if($('#deptCap')?.validity.badInput)throw Error('invalid')
+  const routes=$('#allModels').checked?null:S.allRoutes.filter((r,i)=>$('#allowModel'+i).checked)
+  await request('model-policy',{scope,subject,routes,cap:val('deptCap')})
+  await refresh()
+ })
+}
+
+function agentHub(view){
+ const cards=[
+  ['Sales Analyst','Аналитик продаж','Compare funnel stages and conversion by period. Flag missing denominators and propose one experiment.','Сравни этапы воронки и конверсию по периодам. Отметь недостающие данные и предложи эксперимент.'],
+  ['Finance Assistant','Финансовый помощник','Reconcile totals by currency, show calculations and flag discrepancies. Ask before assuming rates.','Сверь суммы по валютам, покажи расчёты и расхождения. Уточни курсы.'],
+  ['HR Assistant','Помощник HR','Build a first-week onboarding checklist from approved policies with owners and dates.','Составь план первой недели по утверждённым правилам с ответственными и сроками.'],
+  ['Marketing Manager','Маркетолог','Draft a campaign brief with audience, channels, spending ceiling and measurable success criteria.','Подготовь план кампании с аудиторией, каналами, бюджетом и измеримыми целями.'],
+  ['Document Assistant','Помощник по документам','Extract obligations, deadlines and exact supporting passages. Identify missing clauses.','Выдели обязательства, сроки и точные цитаты. Укажи недостающие пункты.'],
+  ['Meeting Assistant','Секретарь встречи','Separate decisions, unresolved issues and tasks from meeting notes. Never invent assignees.','Раздели решения, открытые вопросы и задачи по протоколу. Не выдумывай исполнителей.'],
+  ['Business Analyst','Бизнес-аналитик','Compare actuals with targets, cite source periods and distinguish hypotheses from observations.','Сопоставь факт и план, укажи источники и периоды, отдели гипотезы от наблюдений.'],
+  ['Support Assistant','Помощник поддержки','Draft a customer response using approved material. Mark unsupported claims for human review.','Подготовь ответ клиенту по утверждённым материалам. Выдели непроверенные утверждения.']
+ ]
+ view.insertAdjacentHTML('afterbegin','<div class="hubCards">'+cards.map(([en,ru,a,b],i)=>'<article class="panel"><small>0'+(i+1)+'</small>'+heading(tr(en,ru))+'<p>'+esc(tr(a,b))+'</p>'+btn('copyAgent'+i,tr('Use template','Взять за основу'))+'</article>').join('')+'</div><div id="cloneBox"></div>')
+ cards.forEach(([en,ru,a,b],i)=>on('copyAgent'+i,()=>{
+  const box=$('#cloneBox')
+  const targets=S.me.role==='Owner'?S.people.filter(p=>S.roles[p.role].includes('run')&&!S.suspended.includes(p.email)).map(p=>p.email):[S.me.email]
+  box.innerHTML=panel(input('cloneName',tr('Name','Имя'),tr(en,ru))+area('cloneText',tr('Instructions','Инструкция'),tr(a,b))+
+   select('cloneWho',tr('Personal copy for','Личная копия для'),targets,S.me.email)+
+   select('cloneRoute',tr('Model','Модель'),catalog().map(r=>r.name))+
+   btn('cloneSave',tr('Create personal copy','Создать личную копию'),true)+
+   (perms('manage')?btn('cloneTeam',tr('Edit for department','Настроить для отдела')):''))
+  box.scrollIntoView()
+  const config=()=>({name:val('cloneName'),instruction:val('cloneText'),route:val('cloneRoute')})
+  on('cloneTeam',()=>editor(config()))
+  on('cloneSave',async()=>{
+   const email=val('cloneWho')
+   const mine=email===S.me.email
+   const result=await request(mine?'personal':'issue-agent',{...config(),email})
+   if(mine){activeAgent=result.id;page='desk'}
+   await refresh()
+   if(!mine)$('#cloneBox').innerHTML=panel(esc(tr('Agent added for ','Агент добавлен для ')+email))
+  })
+ }))
+}
