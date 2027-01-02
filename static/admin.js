@@ -2,11 +2,15 @@ function structurePage(view){
  const departments=S.units, members=S.people.filter(p=>p.role!=='Owner')
  const none=tr('— None —','— Нет —')
  function branch(parent){
-  return departments.filter(d=>d.parent===parent).map(d=>'<li><b>'+esc(d.name)+'</b> · '+
-   S.people.filter(p=>p.dept===d.name).length+(d.local_only?' · Ollama':'')+
-   '<br><small>'+esc(d.lead||tr('No lead assigned','Руководитель не назначен'))+'</small>'+
-   '<ul>'+S.people.filter(p=>p.dept===d.name&&p.email!==d.lead).map(p=>'<li>'+esc(p.name+' · '+p.role)+(S.suspended.includes(p.email)?' ⏸':'')+'</li>').join('')+
-   S.agents.filter(a=>a.dept===d.name).map(a=>'<li>AI · '+esc(a.name)+(d.agent===a.name?' ✓':'')+'</li>').join('')+branch(d.name)+'</ul></li>').join('')
+  return departments.filter(d=>d.parent===parent).map(d=>{
+   const people=S.people.filter(p=>p.dept===d.name)
+   const lead=people.find(p=>p.email===d.lead)
+   const team=people.filter(p=>p!==lead).map(p=>'<li>'+esc(p.name+' · '+p.role)+(S.suspended.includes(p.email)?' ⏸':'')+'</li>')
+   const bots=S.agents.filter(a=>a.dept===d.name).map(a=>'<li class="bot">AI · '+esc(a.name)+(d.agent===a.name?' ✓':'')+'</li>')
+   return '<li><div class="unitName"><b>'+esc(d.name)+'</b><span>'+people.length+'</span>'+(d.local_only?'<span>Ollama</span>':'')+'</div>'+
+    '<small>'+esc(lead?tr('Lead · ','Руководитель · ')+lead.name+' · '+lead.email:tr('No lead assigned','Руководитель не назначен'))+'</small>'+
+    '<ul class="roster">'+team.join('')+bots.join('')+'</ul><ul class="branch">'+branch(d.name)+'</ul></li>'
+  }).join('')
  }
  view.innerHTML='<div class="orgGrid">'+panel(heading(tr('Reporting structure','Структура компании'))+
   '<ul class="orgTree">'+branch(null)+'</ul><p>'+tr('Subdepartments keep their own document permissions.','Подразделения сохраняют собственные права на документы.')+'</p>')+

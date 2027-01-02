@@ -119,6 +119,9 @@ def check_ui(origin,owner,staff):
             if sid==owner:
                 page.locator('#structure').click()
                 assert page.locator('.orgTree').inner_text().count('Pilot ')==51
+                page.set_viewport_size(dict(width=390,height=844))
+                assert page.locator('.orgTree .unitName:visible').count()==5
+                page.set_viewport_size(dict(width=1280,height=900))
             page.locator('#agents').click()
             assert page.locator('.hubCards article').count()==8
             page.locator('#copyAgent0').click()
