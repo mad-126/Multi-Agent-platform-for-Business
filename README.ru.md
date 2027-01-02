@@ -1,6 +1,12 @@
 <p align="center"><img src="static/mark.svg" width="82" alt="Монограмма YRVAL"></p>
 
 <h1 align="center">YRVAL OS</h1>
+<p align="center">
+  <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/actions/workflows/ci.yml"><img alt="Проверки основной ветки" src="https://github.com/mad-126/Multi-Agent-platform-for-Business/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push"></a>
+  <a href="https://github.com/mad-126/Multi-Agent-platform-for-Business/releases"><img alt="Последний релиз" src="https://img.shields.io/github/v/release/mad-126/Multi-Agent-platform-for-Business?color=245fe4"></a>
+  <a href="pyproject.toml"><img alt="Python 3.12 / 3.13" src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776ab"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/License-MIT-198754"></a>
+</p>
 <p align="center"><strong>Единое пространство ИИ для компании</strong><br>
 Подключайте модели, назначайте агентов и проверяйте решения по показателям бизнеса.</p>
 
