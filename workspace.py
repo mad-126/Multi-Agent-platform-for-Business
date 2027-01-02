@@ -10,6 +10,8 @@ import time
 from contextlib import ExitStack, closing
 from http.cookies import SimpleCookie
 
+import sqlcipher3
+
 import control
 import conversations
 import coordination
@@ -19,6 +21,7 @@ import knowledge
 import maintenance
 import operations as ops
 import personal
+import pilot
 import server as core
 
 DB = core.DB.parent / 'yrval.sqlite'
@@ -57,8 +60,8 @@ def password(value, salt):
 
 def connect():
     DB.parent.mkdir(exist_ok=True)
-    db = sqlite3.connect(DB, timeout=10)
-    db.row_factory = sqlite3.Row
+    db = pilot.connect(DB, timeout=10)
+    db.row_factory = sqlcipher3.Row if pilot.encrypted() else sqlite3.Row
     # Commit schema creation once, even on a slow container volume.
     schema = """
     CREATE TABLE IF NOT EXISTS org(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT);
@@ -77,7 +80,7 @@ def connect():
     schema += governance.SCHEMA + conversations.SCHEMA
     try:
         db.executescript('BEGIN;\n' + schema + '\nCOMMIT;')
-    except sqlite3.Error:
+    except (sqlite3.Error, sqlcipher3.Error):
         db.close()
         raise
     return db
@@ -133,18 +136,25 @@ def agent(data, org):
     return dict(name=field(data, 'name', 60), dept=dept, route=route, instruction=field(data, 'instruction', 2000))
 
 
-def dispatch(db, path, data, cookie,emit=None):
+def dispatch(db, path, data, cookie,emit=None,device=''):
     row = db.execute('SELECT body FROM org').fetchone()
     org = json.loads(row[0]) if row else None
     user = auth(db, cookie)
     now = time.time()
+    if user and org.get('requireMFA'):
+        factor = governance.factor(db,user['email'])
+        if not (factor and factor['secret']):
+            if path=='/state':
+                return dict(setup=False,enroll=True)
+            require(path in ('/logout','/factor-start','/factor-enable'),'enroll')
+        require(path!='/factor-disable','denied')
     if path == '/demo':
         with closing(sqlite3.connect(':memory:')) as demo:
             demo.row_factory = sqlite3.Row
             demo.executescript(ops.SCHEMA)
             return ops.demo(demo,11 if data.get('week')==11 else 12)
     if path == '/state':
-        result = dict(setup=not org)
+        result = dict(setup=not org,setupLocked=bool(os.getenv("YRVAL_SETUP_TOKEN")))
         if not org:
             result.update(endpoint=DEFAULT_URL,defaultModel=core.MODEL)
         if not user:
@@ -205,6 +215,7 @@ def dispatch(db, path, data, cookie,emit=None):
             name = field(data,'name')
             if path == '/setup':
                 require(not org, 'exists')
+                pilot.check_token(data)
                 departments = data['departments']
                 require(isinstance(departments,list) and 1 <= len(departments) <= 8 and
                         len(set(departments)) == len(departments) and
@@ -230,13 +241,14 @@ def dispatch(db, path, data, cookie,emit=None):
             if path == '/setup':
                 if data.get('invite'):
                     ticket = invite(db,data['invite'],org,True)
-                if core.DB.exists():
+                if not pilot.encrypted() and core.DB.exists():
                     for report in core.history():
                         db.execute('INSERT INTO reports(email,body) VALUES(?,?)',(email,json.dumps(report)))
         sid = secrets.token_urlsafe(32)
         db.execute('DELETE FROM sessions WHERE expires<=?',(now,))
         require(not db.execute('SELECT 1 FROM suspended WHERE email=?',(email,)).fetchone(),'credentials')
         db.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(sid),email,now+43200))
+        db.execute('INSERT INTO devices VALUES(?,?)',(digest(sid),device[:160]))
         governance.verified(db,email,path[1:])
         return dict(cookie=sid,ticket=ticket)
     require(user,'credentials')
@@ -245,6 +257,18 @@ def dispatch(db, path, data, cookie,emit=None):
     allowed = ops.scope(org,user)
     if path in governance.PATHS:
         return governance.handle(db,path,data,user,digest(cookie),password,field)
+    if path=='/mfa-policy':
+        require(user['role'] in ('Owner','Administrator'),'denied')
+        enabled = data.get('enabled')
+        require(type(enabled) is bool and (owner or enabled),'denied')
+        db.execute('BEGIN IMMEDIATE')
+        org = json.loads(db.execute('SELECT body FROM org').fetchone()[0])
+        f = governance.factor(db,user['email'])
+        require(not enabled or (f and f['secret']),'enroll')
+        org['requireMFA'] = enabled
+        db.execute('UPDATE org SET body=?',(json.dumps(org),))
+        governance.record(db,user['email'],'mfa-policy',str(enabled))
+        return {}
     if path == '/access':
         return change_access(db,user,data)
     if path in ('/activity','/agent-limit'):
@@ -254,10 +278,12 @@ def dispatch(db, path, data, cookie,emit=None):
         if path=='/activity':
             return control.report(db,org,data.get('days',1))
         control.set_limit(db,org,data.get('unit'),data.get('cap'))
+        governance.record(db,user['email'],'agent-limit',data['unit'])
         return {}
     if path == '/budget':
         require(owner,'denied')
         personal.set_budget(db,address(data),data['cap'])
+        governance.record(db,user['email'],'budget',address(data))
         return {}
     if path == '/invite':
         require(data['dept'] in allowed,'denied')
@@ -267,6 +293,7 @@ def dispatch(db, path, data, cookie,emit=None):
         return dict(ticket=ticket)
     if path == '/revoke':
         require('invite' in perms,'denied')
+        governance.record(db,user['email'],'revoke-invite',address(data))
         db.executemany('DELETE FROM tickets WHERE email=? AND dept=?',[(address(data),d) for d in allowed])
         return {}
     if path in ('/agent','/role','/provider','/route'):
@@ -403,6 +430,7 @@ def dispatch(db, path, data, cookie,emit=None):
 
 class Handler(core.BaseHTTPRequestHandler):
     streaming = False
+    timeout = 30
 
     def stream_event(self,event):
         if not self.streaming:
@@ -459,7 +487,7 @@ class Handler(core.BaseHTTPRequestHandler):
             if self.path!='/state':
                 return self.send({},code=404)
         else:
-            if self.path=='/setup' and self.client_address[0]!='127.0.0.1' and os.getenv('YRVAL_LOOPBACK_CONTAINER')!='1':
+            if self.path=='/setup' and self.client_address[0]!='127.0.0.1' and os.getenv('YRVAL_LOOPBACK_CONTAINER')!='1' and not (tls and pilot.checks()['bootstrap']):
                 return self.send({},code=403)
             if self.headers.get('Origin')!=('https://' if tls else 'http://')+host or self.headers.get('Content-Type')!='application/json':
                 return self.send({},code=403)
@@ -491,11 +519,11 @@ class Handler(core.BaseHTTPRequestHandler):
                                 if db.execute('SELECT 1 FROM agent_limits WHERE key=?',(unit,)).fetchone():
                                     locks.enter_context(personal.account_lock(('unit',unit)))
                     emit = self.stream_event if self.path=='/message' and data.get('stream') is True else None
-                    result=dispatch(db,self.path,data,cookie,emit)
+                    result=dispatch(db,self.path,data,cookie,emit,self.headers.get("User-Agent",""))
             if self.path in ('/setup','/provider') and key:
                 core.KEY=key
             self.send(result)
-        except (ValueError,TypeError,AttributeError,KeyError,sqlite3.IntegrityError,core.csv.Error) as e:
+        except (ValueError,TypeError,AttributeError,KeyError,sqlite3.IntegrityError,sqlcipher3.IntegrityError,core.csv.Error) as e:
             msg=str(e)
             self.send({'error':msg if re.fullmatch('[a-z]{3,15}',msg) else 'invalid'},code=400)
         except Exception:
@@ -511,8 +539,9 @@ if __name__=='__main__':
     cert,keyfile = os.getenv('YRVAL_CERT'),os.getenv('YRVAL_TLS_KEY')
     if bool(cert)!=bool(keyfile):
         raise ValueError('Set both YRVAL_CERT and YRVAL_TLS_KEY')
-    if bind not in ('127.0.0.1','localhost') and not cert and os.getenv('YRVAL_LOOPBACK_CONTAINER')!='1':
-        raise ValueError('Network access requires TLS')
+    pilot.validate(bind)
+    with closing(connect()):
+        pass
     httpd = core.ThreadingHTTPServer((bind,core.PORT),Handler)
     if cert:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

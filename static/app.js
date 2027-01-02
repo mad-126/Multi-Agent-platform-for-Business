@@ -20,6 +20,7 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
+ enroll:tr('Set up two-step verification first. Reload to continue.','Сначала настройте 2FA. Обновите страницу для продолжения.'),
  uncited:tr('No exact source quote returned. The local report is still available.','Модель не вернула точную цитату. Локальный отчёт доступен.'),
  noevidence:tr('Accept at least one result before AI analysis.','Для анализа ИИ примите хотя бы один результат.'),
  localonly:tr('This plan includes a local-only department. Select an Ollama model.','В плане есть отдел с локальной обработкой. Выберите Ollama.'),
@@ -86,6 +87,7 @@ function render(){
  $('#company').innerHTML=S.me?(S.logo?'<img alt="" src="'+esc(S.logo)+'">':'')+esc(S.company):''
  document.body.classList.toggle('inside',!!(S.me&&!token))
  if(demoWeek)return demoPage()
+ if(S.enroll)return enrollment()
  if(S.setup)return wizard()
  if(!S.me||token)return signin()
  dashboard()
@@ -141,7 +143,7 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.3</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.9.3</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+(step===7&&S.setupLocked?input('setupToken',tr('Installation secret','Секрет установки'),'','password'):'')+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
  if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
@@ -172,7 +174,7 @@ function wizard(){
   }
   if(step===6)draft.invite=val('inviteEmail')?inviteData():null
   if(step===7){
-   const res=await request('setup',draft)
+   const res=await request('setup',{...draft,setupToken:val('setupToken')})
    draft={}
    link=res.ticket
    return refresh()

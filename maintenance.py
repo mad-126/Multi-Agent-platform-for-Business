@@ -2,12 +2,13 @@
 import json
 import logging
 import os
-import sqlite3
 import threading
 import time
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+
+import pilot
 
 
 def snapshot(source,target):
@@ -16,14 +17,15 @@ def snapshot(source,target):
     fd = os.open(target,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     os.close(fd)
     try:
-        with closing(sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True)) as src, \
-                closing(sqlite3.connect(target)) as dst:
+        with closing(pilot.connect(source.resolve().as_uri()+'?mode=ro',uri=True)) as src, \
+                closing(pilot.connect(target)) as dst:
             if not src.execute("SELECT 1 FROM sqlite_master WHERE name='org'").fetchone():
                 raise ValueError('Not a YRVAL workspace')
             src.backup(dst)
             if dst.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
                 raise ValueError('Snapshot check failed')
             dst.execute('DELETE FROM sessions')
+            dst.execute('DELETE FROM tickets')
             dst.execute('UPDATE factors SET pending=NULL,pending_until=NULL')
             dst.commit()
     except Exception:
@@ -32,7 +34,7 @@ def snapshot(source,target):
 
 
 def maintain(path,folder):
-    with closing(sqlite3.connect(path,timeout=10)) as db,db:
+    with closing(pilot.connect(path,timeout=10)) as db,db:
         row = db.execute('SELECT body FROM org').fetchone()
         if not row:
             return

@@ -57,11 +57,20 @@ async function securityPage(view){
   btn('newRecovery',info.recovery?tr('Replace reset key','Заменить ключ восстановления'):tr('Create password reset key','Создать ключ восстановления')))+
   '<div id="recoveryOutput"></div>')+
   panel(heading(tr('My sessions','Мои сеансы'))+info.sessions.map((r,i)=>'<div class="accessRow">'+
-   esc(tr('Expires ','До ')+new Date(r.expires*1000).toLocaleString(language))+
+   esc((r.device||'')+' · '+tr('Expires ','До ')+new Date(r.expires*1000).toLocaleString(language))+
    (r.current?tr('This device','Этот сеанс'):btn('endSession'+i,tr('Sign out','Завершить')))+'</div>').join(''))+
   (owner?panel(heading(tr('Retention','Хранение данных'))+select('keepDays',tr('Chat and audit history · days, 0 keeps all','Чаты и журнал · дней, 0 хранит всё'),[0,30,90,365],S.retention||0)+
    btn('saveDays',tr('Apply','Применить'))):'')+
   panel(heading(tr('Security events · UTC','Журнал безопасности · UTC'))+info.events.map(e=>'<p>'+esc([e.created,e.actor,e.action,e.target].join(' · '))+'</p>').join(''))
+ if(info.enabled&&S.requireMFA)$('#factorAction').disabled=true
+ if(owner||S.me.role==='Administrator'){
+  const names={https:'HTTPS',bootstrap:tr('Installation secret','Секрет установки'),encrypted:'SQLCipher',backups:tr('Backup path','Папка копий')}
+  view.insertAdjacentHTML('afterbegin',panel(heading(tr('Deployment settings','Параметры развёртывания'))+
+   Object.entries(info.checks).map(([k,v])=>'<p>'+(v?'✓ ':'○ ')+esc(names[k])+'</p>').join('')+
+   check('mandatory',tr('Require 2FA for everyone','Обязательная 2FA для всех'),S.requireMFA===true)+
+   btn('applyPolicy',tr('Apply policy','Применить политику'))))
+  on('applyPolicy',async()=>{await request('mfa-policy',{enabled:$('#mandatory').checked});await refresh()})
+ }
  const proof=()=>({password:val('confirmPass'),otp:val('code').trim()})
  on('factorAction',async()=>{
   const result=await request(action,proof())
@@ -81,5 +90,22 @@ async function securityPage(view){
   if(!confirm(tr('Older messages and events will be permanently deleted during maintenance. Apply?','Старые сообщения и события будут удалены безвозвратно при обслуживании. Применить?')))return
   await request('retention',{days:Number(val('keepDays'))})
   await refresh()
+ })
+}
+
+function enrollment(){
+ main.innerHTML=panel(heading(tr('Two-step verification required','Требуется двухфакторный вход'))+
+ input('enrollPass',tr('Current password','Текущий пароль'),'','password')+
+ btn('beginEnroll',tr('Get authenticator key','Получить ключ приложения'),true)+
+ '<div id="enrollFields"></div>'+btn('signOut',tr('Sign out','Выйти')))
+ on('signOut',async()=>{await request('logout',{});location.reload()})
+ on('beginEnroll',async()=>{
+  const {secret}=await request('factor-start',{password:val('enrollPass')})
+  $('#enrollFields').innerHTML='<p>'+tr('Add this key to your authenticator within 10 minutes.','Добавьте ключ в аутентификатор в течение 10 минут.')+'</p><code>'+esc(secret)+'</code>'+
+   input('enrollCode',tr('Six-digit code','Шестизначный код'))+btn('completeEnroll',tr('Confirm','Подтвердить'),true)
+  on('completeEnroll',async()=>{
+   await request('factor-enable',{password:val('enrollPass'),otp:val('enrollCode').trim()})
+   await refresh()
+  })
  })
 }

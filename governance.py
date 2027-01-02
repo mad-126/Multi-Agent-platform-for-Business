@@ -6,7 +6,12 @@ import time
 
 import pyotp
 
+import pilot
+
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS devices(token TEXT PRIMARY KEY, label TEXT);
+CREATE TRIGGER IF NOT EXISTS cleanup_device AFTER DELETE ON sessions
+ BEGIN DELETE FROM devices WHERE token=OLD.token; END;
 CREATE TABLE IF NOT EXISTS factors(email TEXT PRIMARY KEY, secret TEXT, pending TEXT,
  pending_until INTEGER, last_step INTEGER, recovery TEXT);
 CREATE TABLE IF NOT EXISTS attempts(email TEXT, stamp INTEGER);
@@ -145,12 +150,12 @@ def handle(db,path,data,user,token,password,field):
         return change(db,path,data,user,field)
     if path=='/security':
         f = factor(db,email)
-        sessions = [dict(id=r['rowid'],expires=r['expires'],current=r['token']==token)
-                    for r in db.execute('SELECT rowid,token,expires FROM sessions WHERE email=? AND expires>? ORDER BY expires DESC',
+        sessions = [dict(id=r['rowid'],device=r['label'],expires=r['expires'],current=r['token']==token)
+                    for r in db.execute('SELECT sessions.rowid,token,expires,label FROM sessions LEFT JOIN devices USING(token) WHERE email=? AND expires>? ORDER BY expires DESC',
                                         (email,time.time()))]
         events = [dict(r) for r in db.execute("""SELECT actor,action,target,created FROM audit
                   WHERE ? OR actor=? ORDER BY id DESC LIMIT 100""",(user['role']=='Owner',email))]
-        return dict(enabled=bool(f and f['secret']),recovery=bool(f and f['recovery']),sessions=sessions,events=events)
+        return dict(checks=pilot.checks() if user['role']=='Owner' else {},enabled=bool(f and f['secret']),recovery=bool(f and f['recovery']),sessions=sessions,events=events)
     if path=='/sessions-end':
         require(db.execute('DELETE FROM sessions WHERE email=? AND rowid=? AND token!=?',
                            (email,data['id'],token)).rowcount,'changed')
